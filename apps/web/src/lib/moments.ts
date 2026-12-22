@@ -34,7 +34,7 @@ export function momentAfter(step: number, p: Profile, first: string): Moment | n
       if (p.targetBand >= 8)
         return {
           kicker,
-          text: `*Band ${b}!* That's expert territory. Bold — and *absolutely within reach*.`,
+          text: `*Band ${b}!* That's expert territory. Bold, and *absolutely within reach*.`,
           image: "goal",
         };
       if (p.targetBand >= 7)
@@ -45,7 +45,7 @@ export function momentAfter(step: number, p: Profile, first: string): Moment | n
         };
       return {
         kicker,
-        text: `*Band ${b}* — a clear, focused target. We'll get you there *step by step*.`,
+        text: `*Band ${b}*, a clear, focused target. We'll get you there *step by step*.`,
         image: "goal",
       };
     }
@@ -56,7 +56,7 @@ export function momentAfter(step: number, p: Profile, first: string): Moment | n
       if (p.currentLevel === null)
         return {
           kicker,
-          text: `No problem — your first sessions will *find your level* for you. Every journey to *Band ${target.toFixed(1)}* starts somewhere.`,
+          text: `No problem, your first sessions will *find your level* for you. Every journey to *Band ${target.toFixed(1)}* starts somewhere.`,
           image: "climb",
         };
       const gap = Math.max(0, target - p.currentLevel);
@@ -68,7 +68,7 @@ export function momentAfter(step: number, p: Profile, first: string): Moment | n
         };
       return {
         kicker,
-        text: `From around *${p.currentLevel.toFixed(1)}* to *${target.toFixed(1)}* — a ${gap.toFixed(1)}-band climb. *Very doable* with the right focus.`,
+        text: `From around *${p.currentLevel.toFixed(1)}* to *${target.toFixed(1)}*, a ${gap.toFixed(1)}-band climb. *Very doable* with the right focus.`,
         image: "climb",
       };
     }

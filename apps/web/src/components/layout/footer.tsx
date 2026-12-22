@@ -10,7 +10,7 @@ const cols = [
 
 export function Footer() {
   return (
-    <footer className="border-t border-border bg-footer text-footer-foreground">
+    <footer className="border-t border-border bg-background text-footer-foreground">
       <div className="container-site grid gap-10 py-16 md:grid-cols-[2fr_1fr_1fr_1fr]">
         <div className="space-y-4">
           <div className="[&_span]:text-footer-foreground"><Logo /></div>

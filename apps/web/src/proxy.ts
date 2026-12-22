@@ -6,6 +6,6 @@ import { routing } from "@/i18n/routing";
 export default createMiddleware(routing);
 
 export const config = {
-  // Skip API routes, Next internals and files with an extension (assets, favicon, etc.).
+  // Skip API routes, Next internals and files with an extension (assets, favicon, sw.js, manifest, etc.).
   matcher: "/((?!api|trpc|_next|_vercel|.*\\..*).*)",
 };

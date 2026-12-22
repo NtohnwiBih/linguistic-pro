@@ -1,3 +1,16 @@
+# Whole stack:  make up        (see `make help`)
+name: linguisticpro
+
+x-api-env: &api-env
+  NODE_ENV: production
+  DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-linguisticpro}?schema=public
+  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is not set. Run `make env`.}
+  CORS_ORIGINS: ${PUBLIC_APP_URL:-http://localhost:3000}
+  APP_URL: ${PUBLIC_APP_URL:-http://localhost:3000}
+  SWAGGER_ENABLED: "true"
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+
 services:
   postgres:
     image: pgvector/pgvector:pg17
@@ -19,23 +32,99 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    ports: ["127.0.0.1:6379:6379"]
-    volumes: [redisdata:/data]
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
 
-  minio:
-    image: minio/minio
-    command: server /data --console-address ":9001"
+  # One-shot: applies committed migrations, then seeds reference data (idempotent).
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: tools
+    working_dir: /repo/apps/api
+    environment: *api-env
+    command:
+      - sh
+      - -c
+      - |
+        if ! ls prisma/migrations/*/migration.sql >/dev/null 2>&1; then
+          echo "No migrations found in apps/api/prisma/migrations."
+          echo "Create the first one with:  make migration name=init"
+          exit 1
+        fi
+        pnpm prisma:deploy && pnpm prisma:seed
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: runtime
+    restart: unless-stopped
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin
-    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
-    volumes: [miniodata:/data]
+      <<: *api-env
+      PORT: "4000"
+    ports:
+      - "127.0.0.1:${API_PORT:-4000}:4000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4000/api/v1/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
 
-  mailpit:
-    image: axllent/mailpit
-    ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:3000}
+        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-/api/v1}
+        API_INTERNAL_URL: http://api:4000
+    restart: unless-stopped
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Development tooling (not started by `up`): `make migration name=...`, `make psql`.
+  tools:
+    profiles: ["tools"]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: tools
+    working_dir: /repo/apps/api
+    environment: *api-env
+    volumes:
+      # New migration files are written straight into your working tree.
+      - ./apps/api/prisma:/repo/apps/api/prisma
+    depends_on:
+      postgres:
+        condition: service_healthy
 
 volumes:
   pgdata:
   redisdata:
-  miniodata:

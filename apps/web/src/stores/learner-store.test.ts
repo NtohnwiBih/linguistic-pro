@@ -1,7 +1,12 @@
 import { defaultProfile, useLearnerStore } from "./learner-store";
 
 beforeEach(() => {
-  useLearnerStore.setState({ user: null, onboarded: false, profile: defaultProfile });
+  useLearnerStore.setState({
+    user: null,
+    onboarded: false,
+    welcomeSeen: false,
+    profile: defaultProfile,
+  });
 });
 
 describe("learner store", () => {
@@ -23,15 +28,23 @@ describe("learner store", () => {
     expect(state.onboarded).toBe(true);
   });
 
-  it("resets everything on sign-out", () => {
+  it("marks the welcome screen as seen on sign-in", () => {
+    expect(useLearnerStore.getState().welcomeSeen).toBe(false);
+    useLearnerStore.getState().signIn("a@b.co", "Ada");
+    expect(useLearnerStore.getState().welcomeSeen).toBe(true);
+  });
+
+  it("only ends the session on sign-out, keeping onboarding progress", () => {
     const store = useLearnerStore.getState();
     store.signIn("a@b.co", "Ada");
     store.updateProfile({ targetBand: 8 });
+    store.completeOnboarding();
     store.signOut();
     expect(useLearnerStore.getState()).toMatchObject({
       user: null,
-      onboarded: false,
-      profile: defaultProfile,
+      onboarded: true,
+      welcomeSeen: true,
     });
+    expect(useLearnerStore.getState().profile.targetBand).toBe(8);
   });
 });

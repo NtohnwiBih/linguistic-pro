@@ -3,31 +3,19 @@
 import { useEffect } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { ROUTES } from "@/lib/routes";
-import { useLearnerStore } from "@/stores/learner-store";
-
-const DESKTOP_QUERY = "(min-width: 768px)";
-const SPLASH_MS = 2200;
+import { isStandalone } from "@/lib/standalone";
 
 /**
- * Entry-point routing for `/`:
- *  - signed-out desktop visitors stay on the landing page;
- *  - everyone else is sent on (after the mobile splash) to welcome, onboarding or home.
+ * `/` in the installed app is not the website: send it through the launch flow
+ * (iOS can ignore the manifest `start_url`, so this also covers that case).
+ * Browser visitors, on any screen size, always get the website.
  */
 export function EntryRedirect() {
   const router = useRouter();
-  const hydrated = useLearnerStore((s) => s.hydrated);
-  const user = useLearnerStore((s) => s.user);
-  const onboarded = useLearnerStore((s) => s.onboarded);
 
   useEffect(() => {
-    if (!hydrated) return;
-    const desktop = window.matchMedia(DESKTOP_QUERY).matches;
-    if (desktop && !user) return;
-
-    const target = !user ? ROUTES.welcome : !onboarded ? ROUTES.onboarding : ROUTES.home;
-    const timer = setTimeout(() => router.replace(target), desktop ? 0 : SPLASH_MS);
-    return () => clearTimeout(timer);
-  }, [hydrated, user, onboarded, router]);
+    if (isStandalone()) router.replace(ROUTES.launch);
+  }, [router]);
 
   return null;
 }

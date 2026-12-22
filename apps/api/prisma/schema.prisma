@@ -1,0 +1,1193 @@
+// linguisticPro data model.
+//
+// Design rules (see SRS §8):
+//  - Exam-agnostic core: exams, variants, skills, question types, rubrics and scoring models are
+//    data, not code (FR-012, FR-137..139).
+//  - Content is versioned. A ContentItemVersion owns its question groups, questions, answer keys and
+//    explanations, so correcting content creates a new version and never rewrites what a learner
+//    answered (FR-061, FR-132, §8.2). Question.lineageId links the "same" question across versions.
+//  - Learner data cascades on user deletion (privacy). Content and audit data never cascades from users.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────────── Enums ─────────────────────────────
+
+enum UserRole {
+  LEARNER
+  TUTOR
+  CONTENT_AUTHOR
+  REVIEWER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  PENDING_DELETION
+}
+
+enum Weekday {
+  MON
+  TUE
+  WED
+  THU
+  FRI
+  SAT
+  SUN
+}
+
+enum ContentStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+  PUBLISHED
+  ARCHIVED
+}
+
+enum ContentKind {
+  READING_PASSAGE
+  LISTENING_SECTION
+  WRITING_PROMPT
+  SPEAKING_PROMPT
+}
+
+enum EvaluatorKind {
+  /// Deterministic answer-key matching (Reading, Listening).
+  OBJECTIVE
+  /// Rubric-based AI-assisted feedback (Writing, Speaking).
+  RUBRIC_AI
+}
+
+enum MediaKind {
+  AUDIO
+  IMAGE
+  SPEAKING_RECORDING
+  OTHER
+}
+
+enum PracticeMode {
+  /// Relaxed practice: hints, replay, no time limit.
+  PRACTICE
+  /// Timed practice with the exam's timing rules.
+  TIMED
+  /// Official-style simulation: strict playback/navigation rules (FR-098).
+  SIMULATION
+}
+
+enum SessionStatus {
+  IN_PROGRESS
+  SUBMITTED
+  COMPLETED
+  ABANDONED
+  EXPIRED
+}
+
+enum FeedbackSubject {
+  WRITING
+  SPEAKING
+}
+
+enum JobStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+  FALLBACK
+}
+
+enum CauseSource {
+  /// Produced by the system from answer patterns. A suggestion, not a fact (FR-073).
+  SYSTEM_SUGGESTED
+  /// Explicitly reported by the learner (FR-077).
+  LEARNER_CONFIRMED
+}
+
+enum MistakeStatus {
+  OPEN
+  RESOLVED
+}
+
+enum ReviewOrigin {
+  MISSED
+  SAVED
+}
+
+enum ReviewState {
+  NEW
+  DUE
+  IN_REVIEW
+  IMPROVING
+  MASTERED
+}
+
+enum PlanStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum ActivityKind {
+  PRACTICE
+  MOCK_TEST
+  REVIEW
+  LESSON
+}
+
+enum ActivityStatus {
+  PENDING
+  COMPLETED
+  SKIPPED
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  TRIALING
+  PAST_DUE
+  CANCELED
+  EXPIRED
+}
+
+enum BillingInterval {
+  MONTH
+  YEAR
+}
+
+enum NotificationType {
+  REVIEW_DUE
+  GOAL
+  PROGRESS
+  REMINDER
+  SYSTEM
+}
+
+enum ReportKind {
+  WRONG_ANSWER_KEY
+  WRONG_EXPLANATION
+  UNCLEAR_QUESTION
+  AUDIO_ISSUE
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  TRIAGED
+  FIXED
+  DISMISSED
+}
+
+// ───────────────────────────── Identity & auth ─────────────────────────────
+
+model User {
+  id              String     @id @default(uuid(7)) @db.Uuid
+  /// Always stored lower-cased by the application.
+  email           String     @unique
+  emailVerifiedAt DateTime?  @db.Timestamptz(6)
+  /// Null for accounts that only use an external identity provider.
+  passwordHash    String?
+  name            String
+  role            UserRole   @default(LEARNER)
+  status          UserStatus @default(ACTIVE)
+  locale          String     @default("en")
+  timezone        String     @default("UTC")
+  lastLoginAt     DateTime?  @db.Timestamptz(6)
+  createdAt       DateTime   @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime   @updatedAt @db.Timestamptz(6)
+  deletedAt       DateTime?  @db.Timestamptz(6)
+
+  profile                LearnerProfile?
+  identities             AuthIdentity[]
+  refreshTokens          RefreshToken[]
+  passwordResetTokens    PasswordResetToken[]
+  sessions               PracticeSession[]
+  writingDrafts          WritingDraft[]
+  feedbackReports        FeedbackReport[]
+  mistakes               MistakeRecord[]
+  reviewItems            ReviewItem[]
+  savedQuestions         SavedQuestion[]
+  notes                  QuestionNote[]
+  studyPlans             StudyPlan[]
+  subscriptions          Subscription[]
+  usageRecords           UsageRecord[]
+  notifications          Notification[]
+  notificationPreference NotificationPreference?
+  contentReports         ContentReport[]          @relation("ReportedBy")
+  resolvedReports        ContentReport[]          @relation("ResolvedBy")
+  authoredVersions       ContentItemVersion[]     @relation("VersionAuthor")
+  reviewedVersions       ContentItemVersion[]     @relation("VersionReviewer")
+  verifiedAnswerKeys     AnswerKey[]              @relation("KeyVerifier")
+  reviewedExplanations   Explanation[]            @relation("ExplanationReviewer")
+  mediaAssets            MediaAsset[]
+  auditEvents            AuditEvent[]
+  aiGenerations          AiGeneration[]
+  causeAssessments       MistakeCauseAssessment[]
+
+  @@index([status])
+  @@index([role])
+}
+
+/// External identity (Google, Apple, …). Reserved for social sign-in.
+model AuthIdentity {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  userId         String   @db.Uuid
+  provider       String
+  providerUserId String
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerUserId])
+  @@index([userId])
+}
+
+/// Rotating refresh tokens. Only the SHA-256 hash is stored. Presenting a revoked token revokes
+/// the whole family (token-theft detection).
+model RefreshToken {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  userId       String    @db.Uuid
+  tokenHash    String    @unique
+  familyId     String    @db.Uuid
+  expiresAt    DateTime  @db.Timestamptz(6)
+  revokedAt    DateTime? @db.Timestamptz(6)
+  replacedById String?   @db.Uuid
+  userAgent    String?
+  ip           String?
+  createdAt    DateTime  @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime  @db.Timestamptz(6)
+  usedAt    DateTime? @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ───────────────────────────── Exam registry ─────────────────────────────
+
+model Exam {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  /// Stable machine code, e.g. "ielts".
+  code         String   @unique
+  name         String
+  description  String?
+  /// Language the exam tests, e.g. "en". Not every exam is English (NFR-047).
+  languageCode String   @default("en")
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(6)
+
+  variants          ExamVariant[]
+  skills            Skill[]
+  versions          ExamVersion[]
+  rubrics           AssessmentRubric[]
+  scoringModels     ScoringModel[]
+  mistakeCategories MistakeCategory[]
+  mockTests         MockTest[]
+}
+
+/// Immutable format snapshot. Sessions record the version they ran under (FR-010, FR-061).
+model ExamVersion {
+  id            String        @id @default(uuid(7)) @db.Uuid
+  examId        String        @db.Uuid
+  version       Int
+  /// Timing rules, instructions and other exam-level configuration.
+  config        Json
+  status        ContentStatus @default(PUBLISHED)
+  effectiveFrom DateTime      @default(now()) @db.Timestamptz(6)
+  createdAt     DateTime      @default(now()) @db.Timestamptz(6)
+
+  exam     Exam              @relation(fields: [examId], references: [id], onDelete: Restrict)
+  sessions PracticeSession[]
+
+  @@unique([examId, version])
+}
+
+model ExamVariant {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  examId      String   @db.Uuid
+  /// e.g. "academic", "general".
+  code        String
+  name        String
+  description String?
+  position    Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  exam      Exam              @relation(fields: [examId], references: [id], onDelete: Restrict)
+  profiles  LearnerProfile[]
+  content   ContentItem[]
+  mockTests MockTest[]
+  sessions  PracticeSession[]
+
+  @@unique([examId, code])
+}
+
+model Skill {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  examId          String        @db.Uuid
+  /// e.g. "reading", "listening", "writing", "speaking".
+  code            String
+  name            String
+  position        Int           @default(0)
+  evaluator       EvaluatorKind
+  durationMinutes Int?
+  questionCount   Int?
+  /// Skill-specific rules (parts, task structure, playback rules).
+  config          Json          @default("{}")
+
+  exam           Exam                @relation(fields: [examId], references: [id], onDelete: Restrict)
+  questionTypes  SkillQuestionType[]
+  content        ContentItem[]
+  rubrics        AssessmentRubric[]
+  scoringModels  ScoringModel[]
+  focusedBy      LearnerFocusSkill[]
+  sessions       PracticeSession[]
+  planActivities StudyPlanActivity[]
+  mockSections   MockTestSection[]
+  mockTests      MockTest[]
+
+  @@unique([examId, code])
+}
+
+/// A reusable question format (multiple choice, matching headings, …). Shared across exams.
+model QuestionType {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  code           String        @unique
+  name           String
+  evaluator      EvaluatorKind @default(OBJECTIVE)
+  /// JSON Schema describing the expected shape of a learner response.
+  responseSchema Json          @default("{}")
+  /// JSON Schema describing the accepted answer / scoring rule shape.
+  answerSchema   Json          @default("{}")
+
+  skills SkillQuestionType[]
+  groups QuestionGroup[]
+}
+
+model SkillQuestionType {
+  skillId        String @db.Uuid
+  questionTypeId String @db.Uuid
+
+  skill        Skill        @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  questionType QuestionType @relation(fields: [questionTypeId], references: [id], onDelete: Cascade)
+
+  @@id([skillId, questionTypeId])
+}
+
+model AssessmentRubric {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  examId    String   @db.Uuid
+  skillId   String   @db.Uuid
+  /// e.g. "ielts-writing-task2".
+  code      String
+  name      String
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  exam     Exam              @relation(fields: [examId], references: [id], onDelete: Restrict)
+  skill    Skill             @relation(fields: [skillId], references: [id], onDelete: Restrict)
+  criteria RubricCriterion[]
+  reports  FeedbackReport[]
+
+  @@unique([code, version])
+  @@index([examId, skillId])
+}
+
+model RubricCriterion {
+  id          String  @id @default(uuid(7)) @db.Uuid
+  rubricId    String  @db.Uuid
+  /// e.g. "task_response", "coherence_cohesion".
+  code        String
+  name        String
+  position    Int     @default(0)
+  weight      Decimal @default(1) @db.Decimal(4, 2)
+  /// Band/level descriptors.
+  descriptors Json    @default("{}")
+
+  rubric AssessmentRubric         @relation(fields: [rubricId], references: [id], onDelete: Cascade)
+  scores FeedbackCriterionScore[]
+
+  @@unique([rubricId, code])
+}
+
+/// How raw results become an (unofficial) score. Per exam, optionally per skill/variant/test form,
+/// because no single raw→band table applies to every test (SRS §6.2).
+model ScoringModel {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  examId    String   @db.Uuid
+  skillId   String?  @db.Uuid
+  variantId String?  @db.Uuid
+  code      String
+  version   Int      @default(1)
+  /// e.g. { "kind": "band", "step": 0.5, "table": [{ "minRaw": 39, "band": 9 }, …] }
+  config    Json
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  exam     Exam              @relation(fields: [examId], references: [id], onDelete: Restrict)
+  skill    Skill?            @relation(fields: [skillId], references: [id], onDelete: Restrict)
+  sessions PracticeSession[]
+
+  @@unique([code, version])
+  @@index([examId, skillId])
+}
+
+model Topic {
+  id   String @id @default(uuid(7)) @db.Uuid
+  slug String @unique
+  name String
+
+  content ContentItem[]
+}
+
+// ───────────────────────────── Learner profile ─────────────────────────────
+
+model LearnerProfile {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  userId        String    @unique @db.Uuid
+  examVariantId String?   @db.Uuid
+  /// Target overall band/score, in the exam's scale (IELTS: 0–9 in 0.5 steps).
+  targetScore   Decimal?  @db.Decimal(3, 1)
+  currentLevel  Decimal?  @db.Decimal(3, 1)
+  examDate      DateTime? @db.Date
+  minutesPerDay Int       @default(30)
+  studyDays     Weekday[] @default([MON, TUE, WED, THU, FRI])
+  onboardedAt   DateTime? @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(6)
+
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  examVariant ExamVariant?        @relation(fields: [examVariantId], references: [id], onDelete: SetNull)
+  focusSkills LearnerFocusSkill[]
+
+  @@index([examVariantId])
+}
+
+model LearnerFocusSkill {
+  profileId String @db.Uuid
+  skillId   String @db.Uuid
+
+  profile LearnerProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  skill   Skill          @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([profileId, skillId])
+}
+
+// ───────────────────────────── Content ─────────────────────────────
+
+model MediaAsset {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  kind            MediaKind
+  bucket          String
+  storageKey      String
+  mimeType        String
+  sizeBytes       BigInt
+  durationSeconds Int?
+  checksum        String?
+  /// Set for learner uploads (speaking recordings).
+  ownerId         String?   @db.Uuid
+  /// Recordings are deleted after this instant (NFR-023).
+  retainUntil     DateTime? @db.Timestamptz(6)
+  deletedAt       DateTime? @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(6)
+
+  owner             User?                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  contentVersions   ContentItemVersion[]
+  speakingResponses SpeakingResponse[]
+
+  @@unique([bucket, storageKey])
+  @@index([ownerId])
+  @@index([retainUntil])
+}
+
+/// Stable identity of a learning unit (a passage + its questions, an audio section, a prompt).
+model ContentItem {
+  id                 String      @id @default(uuid(7)) @db.Uuid
+  kind               ContentKind
+  skillId            String      @db.Uuid
+  /// Null means "applies to every variant".
+  variantId          String?     @db.Uuid
+  topicId            String?     @db.Uuid
+  /// 1 (easiest) – 5.
+  difficulty         Int         @default(3)
+  estimatedMinutes   Int?
+  languageCode       String      @default("en")
+  /// Points at the version learners currently see. Null until first publication.
+  publishedVersionId String?     @unique @db.Uuid
+  createdAt          DateTime    @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime    @updatedAt @db.Timestamptz(6)
+
+  skill            Skill                @relation(fields: [skillId], references: [id], onDelete: Restrict)
+  variant          ExamVariant?         @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  topic            Topic?               @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  versions         ContentItemVersion[] @relation("ItemVersions")
+  publishedVersion ContentItemVersion?  @relation("PublishedVersion", fields: [publishedVersionId], references: [id], onDelete: SetNull)
+  mockSections     MockTestSection[]
+  planActivities   StudyPlanActivity[]
+
+  @@index([skillId, variantId])
+  @@index([topicId])
+  @@index([difficulty])
+}
+
+model ContentItemVersion {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  itemId      String        @db.Uuid
+  version     Int
+  status      ContentStatus @default(DRAFT)
+  title       String
+  /// Passage text, writing task text, or speaking prompt.
+  body        String?
+  /// Listening transcript. Hidden from learners during simulations (FR-032).
+  transcript  String?
+  mediaId     String?       @db.Uuid
+  /// Extra structure: speaking part, writing task number/chart data, audio section timestamps.
+  metadata    Json          @default("{}")
+  authorId    String?       @db.Uuid
+  reviewerId  String?       @db.Uuid
+  /// True when an AI tool produced the draft. Such content stays unpublished until reviewed (FR-135).
+  aiAssisted  Boolean       @default(false)
+  submittedAt DateTime?     @db.Timestamptz(6)
+  reviewedAt  DateTime?     @db.Timestamptz(6)
+  publishedAt DateTime?     @db.Timestamptz(6)
+  createdAt   DateTime      @default(now()) @db.Timestamptz(6)
+
+  item         ContentItem           @relation("ItemVersions", fields: [itemId], references: [id], onDelete: Restrict)
+  publishedFor ContentItem?          @relation("PublishedVersion")
+  media        MediaAsset?           @relation(fields: [mediaId], references: [id], onDelete: SetNull)
+  author       User?                 @relation("VersionAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  reviewer     User?                 @relation("VersionReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  groups       QuestionGroup[]
+  sessionItems PracticeSessionItem[]
+  drafts       WritingDraft[]
+  speaking     SpeakingResponse[]
+
+  @@unique([itemId, version])
+  @@index([status])
+}
+
+/// A block of questions sharing instructions and a format ("Questions 1–5: True/False/Not Given").
+model QuestionGroup {
+  id             String @id @default(uuid(7)) @db.Uuid
+  versionId      String @db.Uuid
+  questionTypeId String @db.Uuid
+  position       Int
+  instructions   String
+  /// Shared options (matching headings list, word bank) and word-limit rules.
+  config         Json   @default("{}")
+
+  version      ContentItemVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  questionType QuestionType       @relation(fields: [questionTypeId], references: [id], onDelete: Restrict)
+  questions    Question[]
+
+  @@unique([versionId, position])
+}
+
+model Question {
+  id        String @id @default(uuid(7)) @db.Uuid
+  groupId   String @db.Uuid
+  /// Same value across versions of "the same" question. Review, saves and mistakes key on this.
+  lineageId String @default(uuid(7)) @db.Uuid
+  position  Int
+  /// Number shown to the learner within the whole test (1–40).
+  number    Int?
+  prompt    String
+  /// Choice labels / texts for choice-based formats.
+  options   Json?
+  points    Int    @default(1)
+
+  group       QuestionGroup   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  answerKey   AnswerKey?
+  explanation Explanation?
+  answers     Answer[]
+  mistakes    MistakeRecord[]
+  reviewItems ReviewItem[]
+  saved       SavedQuestion[]
+  notes       QuestionNote[]
+  reports     ContentReport[]
+
+  @@unique([groupId, position])
+  @@index([lineageId])
+}
+
+/// Verified expected answer. An objective question cannot be published without one (FR-130);
+/// the publish workflow enforces `verifiedAt` is set.
+model AnswerKey {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  questionId String    @unique @db.Uuid
+  /// Canonical answer(s). Shape depends on the question type (see QuestionType.answerSchema).
+  answer     Json
+  /// Accepted variants / synonyms / alternative spellings.
+  accepted   Json      @default("[]")
+  /// Scoring rules: caseSensitive, wordLimit, requireAll, partialCredit, …
+  rule       Json      @default("{}")
+  verifiedAt DateTime? @db.Timestamptz(6)
+  verifiedBy String?   @db.Uuid
+  updatedAt  DateTime  @updatedAt @db.Timestamptz(6)
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  verifier User?    @relation("KeyVerifier", fields: [verifiedBy], references: [id], onDelete: SetNull)
+}
+
+model Explanation {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  questionId  String        @unique @db.Uuid
+  /// Verified rationale: why the key is right.
+  rationale   String
+  /// Evidence references: passage character spans or audio timestamps.
+  evidence    Json          @default("[]")
+  /// Per-option reasons why the distractors are wrong (FR-064).
+  distractors Json          @default("{}")
+  /// Short test-taking principle (FR-066).
+  takeaway    String?
+  status      ContentStatus @default(DRAFT)
+  reviewedBy  String?       @db.Uuid
+  reviewedAt  DateTime?     @db.Timestamptz(6)
+  updatedAt   DateTime      @updatedAt @db.Timestamptz(6)
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  reviewer User?    @relation("ExplanationReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+}
+
+// ───────────────────────────── Mock tests ─────────────────────────────
+
+model MockTest {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  examId          String        @db.Uuid
+  variantId       String        @db.Uuid
+  /// Set for a single-skill test; null for a full-length test.
+  skillId         String?       @db.Uuid
+  title           String
+  description     String?
+  durationMinutes Int
+  status          ContentStatus @default(DRAFT)
+  createdAt       DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime      @updatedAt @db.Timestamptz(6)
+
+  exam     Exam              @relation(fields: [examId], references: [id], onDelete: Restrict)
+  variant  ExamVariant       @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  skill    Skill?            @relation(fields: [skillId], references: [id], onDelete: Restrict)
+  sections MockTestSection[]
+  sessions PracticeSession[]
+
+  @@index([examId, variantId, status])
+}
+
+model MockTestSection {
+  id         String @id @default(uuid(7)) @db.Uuid
+  mockTestId String @db.Uuid
+  skillId    String @db.Uuid
+  itemId     String @db.Uuid
+  position   Int
+
+  mockTest MockTest    @relation(fields: [mockTestId], references: [id], onDelete: Cascade)
+  skill    Skill       @relation(fields: [skillId], references: [id], onDelete: Restrict)
+  item     ContentItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@unique([mockTestId, position])
+}
+
+// ───────────────────────────── Practice & results ─────────────────────────────
+
+model PracticeSession {
+  id               String        @id @default(uuid(7)) @db.Uuid
+  userId           String        @db.Uuid
+  examVersionId    String        @db.Uuid
+  variantId        String        @db.Uuid
+  /// Null for mixed/full-length sessions.
+  skillId          String?       @db.Uuid
+  mockTestId       String?       @db.Uuid
+  scoringModelId   String?       @db.Uuid
+  mode             PracticeMode
+  status           SessionStatus @default(IN_PROGRESS)
+  /// Rules in force when the session started (playback limits, navigation, timers).
+  rules            Json          @default("{}")
+  timeLimitSeconds Int?
+  startedAt        DateTime      @default(now()) @db.Timestamptz(6)
+  /// Server-enforced deadline for timed modes.
+  deadlineAt       DateTime?     @db.Timestamptz(6)
+  submittedAt      DateTime?     @db.Timestamptz(6)
+  completedAt      DateTime?     @db.Timestamptz(6)
+  /// Client-supplied idempotency key so a retried submit never double-scores (NFR-009).
+  submitRequestId  String?
+  rawScore         Decimal?      @db.Decimal(6, 2)
+  maxScore         Decimal?      @db.Decimal(6, 2)
+  correctCount     Int?
+  incorrectCount   Int?
+  unansweredCount  Int?
+  /// Unofficial estimate. Null when the scoring rules or evidence do not support one (FR-059).
+  estimatedBand    Decimal?      @db.Decimal(3, 1)
+  durationSeconds  Int?
+
+  user         User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  examVersion  ExamVersion           @relation(fields: [examVersionId], references: [id], onDelete: Restrict)
+  variant      ExamVariant           @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  skill        Skill?                @relation(fields: [skillId], references: [id], onDelete: Restrict)
+  mockTest     MockTest?             @relation(fields: [mockTestId], references: [id], onDelete: SetNull)
+  scoringModel ScoringModel?         @relation(fields: [scoringModelId], references: [id], onDelete: Restrict)
+  items        PracticeSessionItem[]
+  answers      Answer[]
+  speaking     SpeakingResponse[]
+  feedback     FeedbackReport[]
+
+  @@unique([userId, submitRequestId])
+  @@index([userId, startedAt(sort: Desc)])
+  @@index([userId, status])
+  @@index([userId, skillId, completedAt(sort: Desc)])
+}
+
+model PracticeSessionItem {
+  id        String @id @default(uuid(7)) @db.Uuid
+  sessionId String @db.Uuid
+  /// Pinned version: later corrections do not change what the learner saw.
+  versionId String @db.Uuid
+  position  Int
+
+  session PracticeSession    @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  version ContentItemVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+
+  @@unique([sessionId, position])
+  @@index([versionId])
+}
+
+/// One learner response to one question within a session. Never rewritten by content corrections.
+model Answer {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  sessionId   String    @db.Uuid
+  questionId  String    @db.Uuid
+  /// Learner response in the shape defined by the question type.
+  response    Json?
+  flagged     Boolean   @default(false)
+  timeSpentMs Int?
+  answeredAt  DateTime? @db.Timestamptz(6)
+  /// Null until the session is evaluated.
+  isCorrect   Boolean?
+  score       Decimal?  @db.Decimal(5, 2)
+  /// Why it was marked that way (normalized response, matched variant, rule violations).
+  evaluation  Json?
+  evaluatedAt DateTime? @db.Timestamptz(6)
+
+  session        PracticeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  question       Question        @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  mistake        MistakeRecord?
+  reviewAttempts ReviewAttempt[]
+
+  @@unique([sessionId, questionId])
+  @@index([questionId])
+}
+
+model WritingDraft {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @db.Uuid
+  versionId String   @db.Uuid
+  text      String
+  wordCount Int      @default(0)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  user    User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  version ContentItemVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, versionId])
+}
+
+model SpeakingResponse {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  sessionId       String   @db.Uuid
+  versionId       String   @db.Uuid
+  /// 1, 2 or 3.
+  part            Int
+  mediaId         String?  @db.Uuid
+  transcript      String?
+  durationSeconds Int?
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+
+  session PracticeSession    @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  version ContentItemVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  media   MediaAsset?        @relation(fields: [mediaId], references: [id], onDelete: SetNull)
+
+  @@index([sessionId])
+}
+
+// ───────────────────────────── Feedback & AI ─────────────────────────────
+
+model FeedbackReport {
+  id                String          @id @default(uuid(7)) @db.Uuid
+  userId            String          @db.Uuid
+  sessionId         String          @db.Uuid
+  subject           FeedbackSubject
+  rubricId          String          @db.Uuid
+  status            JobStatus       @default(PENDING)
+  summary           String?
+  /// Unofficial estimate; null when evidence is insufficient (FR-052).
+  estimatedBand     Decimal?        @db.Decimal(3, 1)
+  /// 0–1 confidence in the estimate, shown to the learner as uncertainty (FR-043).
+  confidence        Decimal?        @db.Decimal(3, 2)
+  /// Which assessment rules and disclaimer text were shown.
+  disclaimerVersion String          @default("v1")
+  generationId      String?         @unique @db.Uuid
+  createdAt         DateTime        @default(now()) @db.Timestamptz(6)
+  completedAt       DateTime?       @db.Timestamptz(6)
+
+  user       User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session    PracticeSession          @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  rubric     AssessmentRubric         @relation(fields: [rubricId], references: [id], onDelete: Restrict)
+  generation AiGeneration?            @relation(fields: [generationId], references: [id], onDelete: SetNull)
+  criteria   FeedbackCriterionScore[]
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([sessionId])
+}
+
+model FeedbackCriterionScore {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  reportId     String   @db.Uuid
+  criterionId  String   @db.Uuid
+  bandEstimate Decimal? @db.Decimal(3, 1)
+  strengths    Json     @default("[]")
+  improvements Json     @default("[]")
+  /// Quoted excerpts from the learner's own response.
+  examples     Json     @default("[]")
+
+  report    FeedbackReport  @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  criterion RubricCriterion @relation(fields: [criterionId], references: [id], onDelete: Restrict)
+
+  @@unique([reportId, criterionId])
+}
+
+/// Quality/monitoring record for every AI call (SRS §6.4 step 6). Stores a hash of the input,
+/// not the learner's text.
+model AiGeneration {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  userId           String?   @db.Uuid
+  /// "explanation", "writing_feedback", "speaking_feedback", "mistake_classification", …
+  purpose          String
+  provider         String
+  model            String
+  promptVersion    String
+  inputHash        String
+  status           JobStatus @default(PENDING)
+  latencyMs        Int?
+  tokensIn         Int?
+  tokensOut        Int?
+  /// Did the output pass schema and grounding validation?
+  validationPassed Boolean?
+  fallbackUsed     Boolean   @default(false)
+  error            String?
+  createdAt        DateTime  @default(now()) @db.Timestamptz(6)
+
+  user   User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  report FeedbackReport?
+
+  @@index([purpose, createdAt(sort: Desc)])
+  @@index([status])
+}
+
+// ───────────────────────────── Mistake intelligence & review ─────────────────────────────
+
+/// Configurable taxonomy (FR-072). A null examId means the category is shared across exams.
+model MistakeCategory {
+  id          String  @id @default(uuid(7)) @db.Uuid
+  examId      String? @db.Uuid
+  code        String
+  name        String
+  description String?
+  isActive    Boolean @default(true)
+
+  exam        Exam?                    @relation(fields: [examId], references: [id], onDelete: Restrict)
+  assessments MistakeCauseAssessment[]
+
+  @@unique([examId, code])
+}
+
+/// The observed fact: this answer was wrong. Causes are attached separately and stay revisable.
+model MistakeRecord {
+  id         String        @id @default(uuid(7)) @db.Uuid
+  userId     String        @db.Uuid
+  answerId   String        @unique @db.Uuid
+  questionId String        @db.Uuid
+  lineageId  String        @db.Uuid
+  status     MistakeStatus @default(OPEN)
+  createdAt  DateTime      @default(now()) @db.Timestamptz(6)
+  resolvedAt DateTime?     @db.Timestamptz(6)
+
+  user        User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  answer      Answer                   @relation(fields: [answerId], references: [id], onDelete: Cascade)
+  question    Question                 @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  assessments MistakeCauseAssessment[]
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, lineageId])
+}
+
+/// A possible cause. SYSTEM_SUGGESTED rows are hypotheses; LEARNER_CONFIRMED rows are reported by
+/// the learner. A newer assessment supersedes an older one rather than overwriting it (FR-073, §6.5).
+model MistakeCauseAssessment {
+  id           String      @id @default(uuid(7)) @db.Uuid
+  mistakeId    String      @db.Uuid
+  categoryId   String      @db.Uuid
+  source       CauseSource
+  confidence   Decimal?    @db.Decimal(3, 2)
+  /// The observations that support this hypothesis, shown to the learner (FR-079).
+  evidence     Json        @default("[]")
+  learnerNote  String?
+  authorId     String?     @db.Uuid
+  supersededAt DateTime?   @db.Timestamptz(6)
+  createdAt    DateTime    @default(now()) @db.Timestamptz(6)
+
+  mistake  MistakeRecord   @relation(fields: [mistakeId], references: [id], onDelete: Cascade)
+  category MistakeCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  author   User?           @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([mistakeId])
+  @@index([categoryId])
+}
+
+/// A question scheduled for spaced review (missed or saved). One row per learner per lineage.
+model ReviewItem {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  userId         String       @db.Uuid
+  /// The latest version of the question served for review.
+  questionId     String       @db.Uuid
+  lineageId      String       @db.Uuid
+  origin         ReviewOrigin
+  state          ReviewState  @default(NEW)
+  dueAt          DateTime     @default(now()) @db.Timestamptz(6)
+  intervalDays   Int          @default(0)
+  easeFactor     Decimal      @default(2.5) @db.Decimal(4, 2)
+  repetitions    Int          @default(0)
+  successStreak  Int          @default(0)
+  lapses         Int          @default(0)
+  lastReviewedAt DateTime?    @db.Timestamptz(6)
+  masteredAt     DateTime?    @db.Timestamptz(6)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(6)
+
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question Question        @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  attempts ReviewAttempt[]
+
+  @@unique([userId, lineageId])
+  @@index([userId, state, dueAt])
+}
+
+model ReviewAttempt {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  reviewItemId   String   @db.Uuid
+  answerId       String?  @db.Uuid
+  correct        Boolean
+  intervalBefore Int
+  intervalAfter  Int
+  reviewedAt     DateTime @default(now()) @db.Timestamptz(6)
+
+  reviewItem ReviewItem @relation(fields: [reviewItemId], references: [id], onDelete: Cascade)
+  answer     Answer?    @relation(fields: [answerId], references: [id], onDelete: SetNull)
+
+  @@index([reviewItemId, reviewedAt(sort: Desc)])
+}
+
+model SavedQuestion {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  userId     String   @db.Uuid
+  questionId String   @db.Uuid
+  lineageId  String   @db.Uuid
+  savedAt    DateTime @default(now()) @db.Timestamptz(6)
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, lineageId])
+  @@index([userId, savedAt(sort: Desc)])
+}
+
+model QuestionNote {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  userId     String   @db.Uuid
+  questionId String   @db.Uuid
+  lineageId  String   @db.Uuid
+  body       String
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(6)
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Restrict)
+
+  @@index([userId, lineageId])
+}
+
+model ContentReport {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  reporterId   String       @db.Uuid
+  questionId   String       @db.Uuid
+  kind         ReportKind
+  description  String?
+  status       ReportStatus @default(OPEN)
+  resolvedById String?      @db.Uuid
+  resolvedAt   DateTime?    @db.Timestamptz(6)
+  createdAt    DateTime     @default(now()) @db.Timestamptz(6)
+
+  reporter   User     @relation("ReportedBy", fields: [reporterId], references: [id], onDelete: Cascade)
+  resolvedBy User?    @relation("ResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull)
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Restrict)
+
+  @@index([status, createdAt])
+  @@index([questionId])
+}
+
+// ───────────────────────────── Study plans ─────────────────────────────
+
+model StudyPlan {
+  id          String     @id @default(uuid(7)) @db.Uuid
+  userId      String     @db.Uuid
+  status      PlanStatus @default(ACTIVE)
+  revision    Int        @default(1)
+  targetScore Decimal?   @db.Decimal(3, 1)
+  examDate    DateTime?  @db.Date
+  /// Inputs used to generate this plan (availability, weaknesses) so it can be explained/regenerated.
+  basis       Json       @default("{}")
+  generatedAt DateTime   @default(now()) @db.Timestamptz(6)
+
+  user       User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activities StudyPlanActivity[]
+
+  @@index([userId, status])
+}
+
+model StudyPlanActivity {
+  id               String         @id @default(uuid(7)) @db.Uuid
+  planId           String         @db.Uuid
+  scheduledFor     DateTime       @db.Date
+  position         Int            @default(0)
+  kind             ActivityKind
+  skillId          String?        @db.Uuid
+  itemId           String?        @db.Uuid
+  title            String
+  estimatedMinutes Int
+  status           ActivityStatus @default(PENDING)
+  completedAt      DateTime?      @db.Timestamptz(6)
+
+  plan  StudyPlan    @relation(fields: [planId], references: [id], onDelete: Cascade)
+  skill Skill?       @relation(fields: [skillId], references: [id], onDelete: SetNull)
+  item  ContentItem? @relation(fields: [itemId], references: [id], onDelete: SetNull)
+
+  @@index([planId, scheduledFor])
+}
+
+// ───────────────────────────── Subscriptions ─────────────────────────────
+
+model Plan {
+  id         String          @id @default(uuid(7)) @db.Uuid
+  code       String          @unique
+  name       String
+  priceCents Int             @default(0)
+  currency   String          @default("USD")
+  interval   BillingInterval @default(MONTH)
+  /// Feature flags, e.g. { "mockTests": true }.
+  features   Json            @default("{}")
+  /// Usage caps per period, e.g. { "ai_feedback": 5 }.
+  limits     Json            @default("{}")
+  isActive   Boolean         @default(true)
+
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id                     String             @id @default(uuid(7)) @db.Uuid
+  userId                 String             @db.Uuid
+  planId                 String             @db.Uuid
+  status                 SubscriptionStatus @default(ACTIVE)
+  currentPeriodStart     DateTime           @default(now()) @db.Timestamptz(6)
+  currentPeriodEnd       DateTime?          @db.Timestamptz(6)
+  cancelAtPeriodEnd      Boolean            @default(false)
+  provider               String?
+  providerCustomerId     String?
+  providerSubscriptionId String?            @unique
+  createdAt              DateTime           @default(now()) @db.Timestamptz(6)
+  updatedAt              DateTime           @updatedAt @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan Plan @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([userId, status])
+}
+
+model UsageRecord {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  userId      String   @db.Uuid
+  /// e.g. "ai_feedback", "mock_test".
+  metric      String
+  periodStart DateTime @db.Date
+  count       Int      @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, metric, periodStart])
+}
+
+// ───────────────────────────── Notifications ─────────────────────────────
+
+model Notification {
+  id        String           @id @default(uuid(7)) @db.Uuid
+  userId    String           @db.Uuid
+  type      NotificationType
+  title     String
+  body      String?
+  data      Json             @default("{}")
+  readAt    DateTime?        @db.Timestamptz(6)
+  createdAt DateTime         @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt(sort: Desc)])
+}
+
+model NotificationPreference {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  userId       String   @unique @db.Uuid
+  reviewDue    Boolean  @default(true)
+  goals        Boolean  @default(true)
+  progress     Boolean  @default(true)
+  emailEnabled Boolean  @default(false)
+  /// Local time of day for the daily reminder, "HH:mm". Null disables it.
+  reminderTime String?
+  updatedAt    DateTime @updatedAt @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ───────────────────────────── Audit ─────────────────────────────
+
+/// Append-only record of security-sensitive and content-affecting actions (FR-134, NFR-018).
+model AuditEvent {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  actorId    String?  @db.Uuid
+  action     String
+  entityType String
+  entityId   String?
+  before     Json?
+  after      Json?
+  ip         String?
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt(sort: Desc)])
+  @@index([createdAt])
+}

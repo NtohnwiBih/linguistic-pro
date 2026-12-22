@@ -7,6 +7,7 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
+@custom-variant standalone (@media (display-mode: standalone));
 
 @theme inline {
   --radius-sm: calc(var(--radius) - 4px);
@@ -71,7 +72,7 @@
 
 :root {
   --radius: 0.75rem;
-  --background: oklch(0.985 0.008 85);
+  --background: oklch(0.985 0.012 95);
   --foreground: oklch(0.22 0.03 170);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.22 0.03 170);
@@ -128,7 +129,7 @@
 }
 
 .dark {
-  --background: oklch(0.17 0.02 175);
+  --background: oklch(0.20 0.021 165);
   --foreground: oklch(0.94 0.015 120);
   --card: oklch(0.21 0.025 175);
   --card-foreground: oklch(0.94 0.015 120);

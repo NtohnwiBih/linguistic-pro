@@ -7,8 +7,10 @@ import { type SkillSlug } from "@/lib/skills";
 import { headers, patterns, nextSteps, tone } from "@/lib/analysis";
 import { Button } from "@/components/ui/button";
 import { skillCards } from "./data";
+import { useTranslations } from "next-intl";
 
 export function AnalysisPreview() {
+  const t = useTranslations("meta.landing");
   const [selected, setSelected] = useState<SkillSlug>("writing");
   const report = headers[selected];
   const focus = patterns[selected][0];
@@ -17,9 +19,21 @@ export function AnalysisPreview() {
       <section className="container-site grid items-center gap-10 py-16 lg:grid-cols-[0.85fr_1.15fr] lg:gap-20 md:py-24">
         <div>
           <p className="eyebrow flex items-center gap-2"><Sparkles className="h-4 w-4" /> A closer look at your progress</p>
-          <h2 className="mt-4 max-w-md text-4xl font-semibold leading-tight md:text-5xl">A score is a start.<br /><em className="text-primary">Insight is the next step.</em></h2>
-          <p className="mt-6 max-w-md text-base leading-relaxed text-muted-foreground">The most useful feedback doesn’t just tell you what went wrong. It helps you understand why — and what to practise next.</p>
-          <div className="mt-7 space-y-4 text-sm"><p className="flex items-center gap-3"><Check className="h-4 w-4 text-primary" /> Clear explanations for individual answers</p><p className="flex items-center gap-3"><Check className="h-4 w-4 text-primary" /> Patterns you might not notice yourself</p><p className="flex items-center gap-3"><Check className="h-4 w-4 text-primary" /> Practical, skill-specific recommendations</p></div>
+          <h2 className="mt-4 text-4xl font-semibold leading-tight lg:text-[2.5rem]">A score is a start.<br /><em className="text-primary">Insight is the next step.</em></h2>
+          <p className="mt-5 max-w-sm text-sm leading-relaxed text-muted-foreground">The most useful feedback doesn’t just tell you what went wrong. It helps you understand why — and what to practise next.</p>
+          <div className="mt-6 space-y-3 text-xs">
+            <p className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-primary" /> Clear explanations for individual answers</p>
+            <p className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-primary" /> Patterns you might not notice yourself</p>
+            <p className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-primary" /> Practical, skill-specific recommendations</p>
+          </div>
+          <div className="mt-6 flex max-w-sm items-center overflow-hidden rounded-lg bg-secondary">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/images/listening.webp" alt={t("insights.photoAlt")} loading="lazy" className="h-24 w-28 shrink-0 object-cover" />
+            <div className="px-4 py-3">
+              <span className="block text-[10px] font-semibold uppercase tracking-widest text-primary">{t("insights.photoKicker")}</span>
+              <strong className="mt-2 block font-display text-base">{t("insights.photoTitle")}</strong>
+            </div>
+          </div>
         </div>
         <div className="overflow-hidden rounded-lg border border-border bg-card shadow-soft">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4"><span className="flex items-center gap-2 text-sm font-semibold"><Sparkles className="h-4 w-4 text-primary" /> Answer insights</span><span className="text-xs text-muted-foreground">Sample analysis</span></div>

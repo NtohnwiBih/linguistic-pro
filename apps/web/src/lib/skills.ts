@@ -84,4 +84,3 @@ export const skillMeta: Record<SkillSlug, SkillMeta> = {
     sampleTask: "Part 2 fluency",
   },
 };
-

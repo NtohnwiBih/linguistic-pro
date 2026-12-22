@@ -13,10 +13,11 @@ export const defaultProfile: LearnerProfile = {
 };
 
 interface LearnerState {
-  user: LearnerUser | null;
+   user: LearnerUser | null;
   onboarded: boolean;
+  /** Set after the first successful sign-in/sign-up so returning visitors skip the welcome screen. */
+  welcomeSeen: boolean;            // new
   profile: LearnerProfile;
-  /** True once persisted state has been read from localStorage (client only). */
   hydrated: boolean;
 }
 
@@ -48,11 +49,12 @@ export const useLearnerStore = create<LearnerStore>()(
     (set) => ({
       user: null,
       onboarded: false,
+      welcomeSeen: false,
       profile: defaultProfile,
       hydrated: false,
 
-      signIn: (email, name) => set({ user: { email, name: name?.trim() || nameFromEmail(email) } }),
-      signOut: () => set({ user: null, onboarded: false, profile: defaultProfile }),
+      signIn: (email, name) => set({ user: { email, name: name?.trim() || nameFromEmail(email) }, welcomeSeen: true }),
+      signOut: () => set({ user: null }),
       updateProfile: (patch) => set((s) => ({ profile: { ...s.profile, ...patch } })),
       completeOnboarding: () => set({ onboarded: true }),
     }),
@@ -61,7 +63,7 @@ export const useLearnerStore = create<LearnerStore>()(
       version: 1,
       storage: createJSONStorage(() => localStorage),
       skipHydration: true,
-      partialize: ({ user, onboarded, profile }) => ({ user, onboarded, profile }),
+      partialize: ({ user, onboarded, welcomeSeen, profile }) => ({ user, onboarded, welcomeSeen, profile }),
       // Merge the profile field-by-field so newly added fields get defaults.
       merge: (persisted, current) => {
         const saved = (persisted ?? {}) as Partial<LearnerState>;

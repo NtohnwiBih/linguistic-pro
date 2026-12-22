@@ -4,6 +4,7 @@
  */
 export const ROUTES = {
   root: "/",
+  launch: "/launch",
   welcome: "/welcome",
   signIn: "/sign-in",
   signUp: "/sign-up",
@@ -25,6 +26,10 @@ export const ROUTES = {
   listening: "/listening",
   writing: "/writing",
   speaking: "/speaking",
+  examReading: "/practice/reading",
+  examWriting: "/practice/writing",
+  examSpeaking: "/practice/speaking",
+  examListening: "/practice/listening",
 } as const;
 
 export type AppRoute = (typeof ROUTES)[keyof typeof ROUTES];

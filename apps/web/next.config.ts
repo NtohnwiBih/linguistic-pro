@@ -26,6 +26,10 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
+  allowedDevOrigins: ["thigh-judiciary-tighten.ngrok-free.dev", "*.ngrok-free.dev"],
+  typescript: {
+    tsconfigPath: "tsconfig.build.json",
+  },
 };
 
 export default withNextIntl(nextConfig);

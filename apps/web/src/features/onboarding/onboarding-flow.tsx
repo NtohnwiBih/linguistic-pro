@@ -14,6 +14,9 @@ import { ExamStep, IntroStep, LanguageStep, VariantStep } from "./steps/catalog-
 import { BandStep, LevelStep, TestDateStep } from "./steps/goal-steps";
 import { FocusStep, PlanStep, StudyTimeStep } from "./steps/study-steps";
 import { Profile } from "@/lib/skills";
+import { useRouter } from "@/i18n/navigation";
+import { ROUTES } from "@/lib/routes";
+import { useLearnerStore } from "@/stores/learner-store";
 
 /** Whether the learner may leave a step. Steps not listed here are always passable. */
 function canContinue(step: number, p: Profile): boolean {
@@ -41,6 +44,8 @@ function continueLabel(step: number): string {
 }
 
 export function OnboardingFlow() {
+  const router = useRouter();
+  const completeOnboarding = useLearnerStore((s) => s.completeOnboarding);
   const user = useOnboardingStore((s) => s.user);
   const profile = useOnboardingStore((s) => s.profile);
   const setProfile = useOnboardingStore((s) => s.setProfile);
@@ -71,8 +76,9 @@ export function OnboardingFlow() {
   };
 
   const finish = () => {
-    // TODO: persist the profile through the API, then route into the app.
-    setStep(STEP.intro);
+    // TODO: persist the profile through the API before routing into the app.
+    completeOnboarding();
+    router.replace(ROUTES.home);
   };
 
   return (

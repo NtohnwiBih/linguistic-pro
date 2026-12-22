@@ -2,7 +2,50 @@
   "meta": {
     "landing": {
       "title": "linguisticPro — Language practice & preparation",
-      "description": "Start free with English language practice, IELTS-style tests and a personal study plan. Explore linguisticPro's multilingual vision and Free, Plus and Pro plans."
+      "description": "Start free with English language practice, IELTS-style tests and a personal study plan. Explore linguisticPro's multilingual vision and Free, Plus and Pro plans.",
+      "hero": {
+        "alt": "Two students sharing ideas over a notebook in a warm, sunlit library",
+        "eyebrow": "English & IELTS · linguisticPro",
+        "title": "English practice.",
+        "titleAccent": "Clearer progress.",
+        "description": "Go beyond right and wrong. Understand your answers, discover what’s holding you back, and find your next step forward.",
+        "explore": "Explore answer analysis",
+        "find": "Find your skill",
+        "note": "Four skills. Focused feedback. A clearer way forward."
+      },
+      "skills": { "eyebrow": "Four skills. Your way forward.", "title": "Where would you like to improve?", "note": "A small step starts here." },
+      "skill": {
+        "reading": { "name": "Reading", "description": "Find the meaning. Not just the keywords.", "detail": "Passages · Answer explanations", "prompt": "Why do urban gardens matter?", "focus": "Look beyond matching words", "feedback": "The passage describes community connection, not just growing food. Look for the idea behind the words.", "exercise": "Identify the main idea in each paragraph" },
+        "listening": { "name": "Listening", "description": "Catch the details that make a difference.", "detail": "Transcripts · Distractor analysis", "prompt": "A conversation about weekend plans", "focus": "Listen for a change of plan", "feedback": "The speaker first mentions Saturday, then changes the booking to Sunday. The final decision is what matters.", "exercise": "Practise spotting corrections in a conversation" },
+        "writing": { "name": "Writing", "description": "Turn good ideas into stronger answers.", "detail": "Sentence feedback · Model revisions", "prompt": "Should cities invest in public transport?", "focus": "Give your ideas room to grow", "feedback": "Your position is clear. Strengthen each paragraph with a specific example that explains why your point matters.", "exercise": "Add one supporting example to each main idea" },
+        "speaking": { "name": "Speaking", "description": "Build a voice that sounds like you.", "detail": "Fluency · Pronunciation feedback", "prompt": "Describe a place you visited that left a strong impression", "focus": "Filler words", "feedback": "Mostly at the start of a new idea. Practise opening phrases to bridge thoughts.", "exercise": "Replace fillers with bridge phrases" }
+      },
+      "insights": {
+        "eyebrow": "A closer look at your progress",
+        "title": "A score is a start.",
+        "titleAccent": "Insight is the next step.",
+        "description": "The most useful feedback doesn’t just tell you what went wrong. It helps you understand why — and what to practise next.",
+        "points": { "explanations": "Clear explanations for individual answers", "patterns": "Patterns you might not notice yourself", "recommendations": "Practical, skill-specific recommendations" },
+        "photoAlt": "A learner listening thoughtfully and taking notes",
+        "photoKicker": "Less guesswork.",
+        "photoTitle": "More lightbulb moments."
+      },
+      "analysis": { "title": "Answer insights", "sample": "Sample analysis", "tabs": "Sample analysis skill", "longTurn": "Part 2 · Long turn", "practice": "Practice answer", "band": "Estimated band", "recording": "Recording", "answer": "Your answer", "reviewed": "Reviewed", "prep": "Prep time", "feedback": "Feedback", "specific": "Skill-specific", "nextFocus": "Your next focus", "recommended": "Recommended exercise · 10 minutes", "viewFull": "View full analysis" },
+      "steps": {
+        "eyebrow": "Small steps. Meaningful progress.",
+        "title": "Make every answer count.",
+        "start": { "title": "Start with your answer", "text": "A passage, a conversation, an essay or a speaking prompt. Every skill has its own challenges." },
+        "look": { "title": "Look beyond the score", "text": "Explore the reasoning behind missed answers, recurring patterns and the strengths worth keeping." },
+        "next": { "title": "Know what comes next", "text": "Turn feedback into focused exercises for the areas that need a little more attention." }
+      },
+      "journal": { "eyebrow": "The learning journal", "title": "A little insight goes a long way.", "note": "Fresh perspectives for your practice", "readTime": "5 min read" },
+      "articles": {
+        "reading": { "title": "5 ways to finish IELTS Reading on time", "description": "Simple habits that help you move through passages faster without losing accuracy.", "tips": ["Skim the passage before reading the questions to understand its structure.", "Underline names, dates and distinctive terms, rather than every sentence.", "Read the question carefully: distinguish false statements from information that is not given.", "Move on when a question holds you up, then return with your remaining time.", "Reserve a few minutes to check spelling and transfer your answers."] },
+        "speaking": { "title": "How to sound confident when speaking", "description": "Fluency isn’t about perfect grammar. Here’s what examiners really listen for.", "tips": ["Pause briefly instead of filling every gap with “um” or “like”.", "Use a simple opening phrase to give your answer direction.", "Follow a point with a personal example so your answer feels natural.", "Record a short answer and listen for one thing to improve, not every mistake.", "Practise often with topics you enjoy. Confidence grows with familiarity."] },
+        "writing": { "title": "A simple structure for Writing Task 2", "description": "A four-paragraph plan that works for almost every essay question.", "tips": ["Introduce the topic and state your position clearly.", "Develop your first main idea with an explanation and a concrete example.", "Use a second body paragraph for a different supporting idea or a counterargument.", "Conclude by bringing the ideas together without introducing a new argument.", "Check that your structure answers the exact question, not just the general topic."] }
+      },
+      "cta": { "eyebrow": "Your next step starts here", "title": "Less guesswork. More understanding.", "text": "Take a closer look at what your answers are telling you.", "button": "Explore writing analysis" },
+      "dialog": { "eyebrow": "Illustrative feedback", "disclaimer": "This is an example of how focused feedback can guide your practice, not a score for an answer you submitted.", "nextTitle": "Your next 10 minutes", "repeat": "Try once, review what changed, then repeat with a new example." }
     },
     "welcome": {
       "title": "Welcome",
@@ -79,6 +122,22 @@
     "speaking": {
       "title": "Speaking analysis",
       "description": "Fluency, vocabulary, grammar and pronunciation feedback for each IELTS Speaking part."
+    },
+    "examReading": {
+      "title": "IELTS Reading · Academic Practice Test 01",
+      "description": "A 60-minute IELTS Academic Reading practice test with three passages, 40 questions and answer review."
+    },
+    "examWriting": {
+      "title": "IELTS Writing · Academic Practice Test 01",
+      "description": "A 60-minute IELTS Academic Writing practice test with a chart report and an opinion essay."
+    },
+    "examSpeaking": {
+      "title": "IELTS Speaking · Practice Test 01",
+      "description": "Self-recorded IELTS Speaking practice across interview, long turn and discussion parts."
+    },
+    "examListening": {
+      "title": "IELTS Listening · Practice Test 01",
+      "description": "A 40-question IELTS Listening practice test with form completion, map labelling and matching."
     }
   },
   "nav": {

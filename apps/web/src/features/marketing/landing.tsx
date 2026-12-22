@@ -5,9 +5,11 @@ import { skillCards, process } from "@/components/site/home/data";
 import { tone } from "@/lib/analysis";
 import { AnalysisPreview } from "@/components/site/home/AnalysisPreview";
 import { posts } from "@/lib/posts";
+import { useTranslations } from "next-intl";
 
 /** Desktop landing page content (rendered inside `WebsiteShell`). */
 export function Landing() {
+  const t = useTranslations("meta.landing");
   return (
     <>
       <section className="home-hero relative overflow-hidden bg-ink text-ink-foreground">
@@ -28,12 +30,24 @@ export function Landing() {
 
       <section className="border-b border-border">
         <div className="container-site py-10 md:py-12">
-          <div className="mb-7 flex flex-wrap items-end justify-between gap-3"><h2 className="text-2xl font-semibold">Where would you like to improve?</h2><p className="text-xs text-muted-foreground">Explore the four skills</p></div>
+          <div className="mb-8 flex flex-wrap items-end justify-between gap-3">
+            <div><p className="eyebrow">{t("skills.eyebrow")}</p><h2 className="mt-3 text-3xl font-semibold">{t("skills.title")}</h2></div>
+            <p className="text-xs text-muted-foreground">{t("skills.note")}</p>
+          </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {skillCards.map(({ slug, icon: Icon, title, description, detail }) => (
-              <Link key={slug} href={`/${slug}`} className="group rounded-lg border border-border bg-card p-5 transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                <div className="flex items-center justify-between"><span className={`grid h-10 w-10 place-items-center rounded-md ${tone[slug].bg} ${tone[slug].text}`}><Icon className="h-5 w-5" /></span><ArrowUpRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" /></div>
-                <h3 className="mt-5 text-xl font-semibold">{title}</h3><p className="mt-2 min-h-12 text-sm leading-relaxed text-muted-foreground">{description}</p><p className="mt-5 border-t border-border pt-3 text-[11px] text-muted-foreground">{detail}</p>
+              <Link key={slug} href={`/${slug}`} className="group overflow-hidden rounded-lg border border-border bg-card transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <div className="relative aspect-[4/3] overflow-hidden bg-muted">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/images/${slug}.webp`} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                  <span className="absolute bottom-3 left-3 rounded-md bg-card"><span className={`grid h-10 w-10 place-items-center rounded-md ${tone[slug].bg} ${tone[slug].text}`}><Icon className="h-5 w-5" /></span></span>
+                  <ArrowUpRight className="absolute right-3 top-3 h-7 w-7 rounded-full bg-card p-1.5" />
+                </div>
+                <div className="p-5">
+                  <h3 className="text-xl font-semibold">{title}</h3>
+                  <p className="mt-2 min-h-12 text-sm leading-relaxed text-muted-foreground">{description}</p>
+                  <p className="mt-5 border-t border-border pt-3 text-[11px] text-muted-foreground">{detail}</p>
+                </div>
               </Link>
             ))}
           </div>
@@ -57,17 +71,28 @@ export function Landing() {
         <div className="mt-8 grid gap-7 md:grid-cols-3">
           {posts.slice(0, 3).map((p) => (
             <Link key={p.slug} href={`/blog/${p.slug}`} className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              <div className="aspect-[3/2] overflow-hidden rounded-lg bg-muted">{/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={p.image} alt={p.title} loading="lazy" width={768} height={512} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" /></div>
-              <div className="mt-5 flex items-center justify-between"><p className="eyebrow">{p.tag}</p><ArrowUpRight className="h-4 w-4 text-muted-foreground" /></div><h3 className="mt-2 text-xl font-semibold group-hover:text-primary">{p.title}</h3><p className="mt-2 text-sm leading-relaxed text-muted-foreground">{p.excerpt}</p>
+              <div className="relative aspect-[3/2] overflow-hidden rounded-lg bg-muted">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={p.image} alt="" loading="lazy" width={768} height={512} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                <ArrowUpRight className="absolute right-3 top-3 h-7 w-7 rounded-full bg-card p-1.5" />
+              </div>
+              <p className="eyebrow mt-5">{p.tag}</p>
+              <h3 className="mt-2 text-xl font-semibold group-hover:text-primary">{p.title}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{p.excerpt}</p>
             </Link>
           ))}
         </div>
-      </section>
+       </section>
 
-      <section className="bg-primary text-primary-foreground">
-        <div className="container-site flex flex-col items-start justify-between gap-7 py-14 md:flex-row md:items-center">
-          <div><p className="mb-3 text-xs font-semibold uppercase opacity-75">Your next step starts here</p><h2 className="text-3xl font-semibold md:text-4xl">Less guesswork. More understanding.</h2><p className="mt-3 text-sm opacity-80">Take a closer look at what your answers are telling you.</p></div>
+      <section className="relative overflow-hidden bg-primary text-primary-foreground">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/images/reading.webp" alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover opacity-15" />
+        <div className="container-site relative flex flex-col items-start justify-between gap-7 py-14 md:flex-row md:items-center">
+          <div>
+            <p className="mb-3 text-xs font-semibold uppercase">{t("cta.eyebrow")}</p>
+            <h2 className="text-3xl font-semibold md:text-4xl">{t("cta.title")}</h2>
+            <p className="mt-3 text-sm">{t("cta.text")}</p>
+          </div>
           <Button asChild size="lg" variant="secondary" className="h-12 shrink-0"><Link href="/writing">Explore writing analysis <ArrowUpRight /></Link></Button>
         </div>
       </section>

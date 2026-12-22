@@ -8,6 +8,8 @@ import { Providers } from "@/components/providers";
 import { routing } from "@/i18n/routing";
 import { env } from "@/lib/env";
 import "../globals.css";
+import InstallPrompt from "@/components/install-prompt";
+import SwRegister from "@/components/sw-register";
 
 const manrope = Manrope({
   subsets: ["latin"],
@@ -31,7 +33,16 @@ export const metadata: Metadata = {
   },
   description: "Prepare for IELTS Academic and General Training with a personal study plan.",
   applicationName: "linguisticPro",
-  icons: { icon: "/favicon.ico" },
+  icons: {
+    icon: "/favicon.ico",
+    apple: "/apple-touch-icon.png", // 180x180 PNG, no transparency
+  },
+  appleWebApp: {
+    capable: true,
+    title: "linguisticPro",
+    statusBarStyle: "default",
+  },
+  other: { "apple-mobile-web-app-capable": "yes" },
   openGraph: { siteName: "linguisticPro", type: "website" },
 };
 
@@ -39,7 +50,10 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#14181f",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#14181f" },
+  ],
 };
 
 export function generateStaticParams() {
@@ -65,7 +79,11 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
     >
       <body>
         <NextIntlClientProvider>
-          <Providers>{children}</Providers>
+          <Providers>
+            {children}
+            <SwRegister />
+            <InstallPrompt />
+          </Providers>
         </NextIntlClientProvider>
       </body>
     </html>
