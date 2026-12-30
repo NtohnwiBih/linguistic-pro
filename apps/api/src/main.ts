@@ -1,37 +1,21 @@
 import "reflect-metadata";
-import { Logger, ValidationPipe, VersioningType } from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
+import { Logger } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
-import cookieParser from "cookie-parser";
-import helmet from "helmet";
 import { AppModule } from "./app.module";
-import type { Env } from "./config/env";
+import { configureApp } from "./app.setup";
+import dns from "node:dns";
+import net from "node:net";
+
+// IPv6 doesn't connect on this network, and Node's default per-address timeout is short.
+dns.setDefaultResultOrder("ipv4first");
+net.setDefaultAutoSelectFamilyAttemptTimeout(2000);
+
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
-  const config = app.get<ConfigService<Env, true>>(ConfigService);
 
-  app.use(helmet());
-  app.use(cookieParser());
-  app.enableCors({
-    origin: config.get("CORS_ORIGINS", { infer: true }),
-    credentials: true,
-  });
-  // Behind nginx/a load balancer: trust the first proxy so req.ip and rate limiting see real clients.
-  app.getHttpAdapter().getInstance().set("trust proxy", 1);
-
-  app.setGlobalPrefix("api");
-  app.enableVersioning({ type: VersioningType.URI, defaultVersion: "1" });
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-      transformOptions: { enableImplicitConversion: false },
-    }),
-  );
-  app.enableShutdownHooks();
+  const config = configureApp(app);
 
   if (config.get("SWAGGER_ENABLED", { infer: true })) {
     const document = SwaggerModule.createDocument(

@@ -53,6 +53,13 @@ export class UpdateProfileDto {
   @IsISO8601({ strict: true })
   examDate?: string | null;
 
+  /** ISO 3166-1 alpha-2 code, e.g. "GB", or null to clear. */
+  @ValidateIf((_, v) => v !== null)
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Z]{2}$/)
+  country?: string | null;
+
   @IsOptional()
   @IsInt()
   @Min(5)

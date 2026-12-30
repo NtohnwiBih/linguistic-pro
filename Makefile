@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 
-.PHONY: help install dev dev-web dev-api up down reset logs ps lint typecheck test build clean
+.PHONY: help install infra dev dev-web dev-api up down reset logs ps lint typecheck test build clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -9,7 +9,14 @@ help: ## Show this help
 install: ## Install dependencies
 	pnpm install
 
-dev: up ## Start infrastructure, then run web and api
+infra: ## Start postgres and redis, wait until healthy
+	$(COMPOSE) up -d --wait postgres redis
+
+dev: infra ## Start infrastructure, migrate, seed, then run web and api
+	$(COMPOSE) stop web api
+	pnpm --filter @linguisticpro/api prisma:deploy
+	pnpm --filter @linguisticpro/api prisma:seed
+	pnpm --filter @linguisticpro/api prisma:generate
 	pnpm dev
 
 dev-web: ## Run only the web app

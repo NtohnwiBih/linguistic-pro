@@ -45,7 +45,21 @@ function createFakePrisma() {
       ),
   };
 
+  const verifications: Row[] = [];
+  const emailVerificationToken = {
+    create: async ({ data }: Row) => verifications.push({ id: `v${++seq}`, usedAt: null, ...data }),
+    findUnique: async ({ where }: Row) => {
+      const row = verifications.find((v) => match(v, where));
+      return row ? { ...row, user: users.find((u) => u.id === row.userId) } : null;
+    },
+    updateMany: async ({ where, data }: Row) =>
+      verifications.filter((v) => match(v, where)).forEach((v) => Object.assign(v, data)),
+    update: async ({ where, data }: Row) =>
+      Object.assign(verifications.find((v) => v.id === where.id)!, data),
+  };
+
   const prisma: Row = {
+    emailVerificationToken,
     user: {
       findUnique: async ({ where }: Row) => users.find((u) => match(u, where)) ?? null,
       update: async ({ where, data }: Row) =>
@@ -85,7 +99,10 @@ async function setup() {
         key
       ],
   };
-  const mail = { sendPasswordReset: vi.fn().mockResolvedValue(undefined) };
+  const mail = {
+    sendPasswordReset: vi.fn().mockResolvedValue(undefined),
+    sendVerification: vi.fn().mockResolvedValue(undefined),
+  };
   const jwt = new JwtService({ secret: "s".repeat(40) });
   const service = new AuthService(fake.prisma as any, jwt, config as any, mail as any);
   const passwordHash = await argon2.hash("correct horse", {
@@ -254,5 +271,17 @@ describe("AuthService", () => {
         /invalid or has expired/,
       );
     });
+  });
+});
+
+describe("email verification", () => {
+  it("sends a link that verifies the account and can be opened twice", async () => {
+    const { service, mail } = (await setup()) as any;
+    await service.resendVerification("ADA@example.com");
+    const link = mail.sendVerification.mock.calls[0][2] as string;
+    const token = new URL(link).searchParams.get("token")!;
+    await service.verifyEmail(token);
+    await service.verifyEmail(token);
+    await expect(service.verifyEmail("x".repeat(43))).rejects.toThrow("invalid or has expired");
   });
 });

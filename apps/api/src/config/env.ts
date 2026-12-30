@@ -19,6 +19,16 @@ export const envSchema = z.object({
         .filter(Boolean),
     ),
   APP_URL: z.string().url().default("http://localhost:3000"),
+  /**
+   * Public base URL of this API as the browser sees it (the web app proxies /api/v1 to us), used to
+   * build OAuth redirect URIs. Register `<this>/auth/oauth/<provider>/callback` with each provider.
+   */
+  API_PUBLIC_URL: z.string().url().optional(),
+  /** Google sign-in. Both must be set to enable it; leave empty to hide the button. */
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  /** Where recordings are served from (CDN/bucket base URL or a path the web app proxies). */
+  MEDIA_BASE_URL: z.string().default("/media"),
   SWAGGER_ENABLED: bool.default(true),
 });
 

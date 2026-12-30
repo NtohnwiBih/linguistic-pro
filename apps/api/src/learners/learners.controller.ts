@@ -22,7 +22,8 @@ export class LearnersController {
 
   @Post("onboarding/complete")
   @HttpCode(HttpStatus.OK)
-  complete(@CurrentUser() user: AuthUser) {
-    return this.learners.completeOnboarding(user.id);
+  /** Optionally takes the onboarding answers (same shape as PATCH /learner/profile) and finishes. */
+  complete(@CurrentUser() user: AuthUser, @Body() dto: UpdateProfileDto) {
+    return this.learners.completeOnboarding(user.id, dto);
   }
 }

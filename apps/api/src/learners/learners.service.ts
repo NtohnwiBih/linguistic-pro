@@ -10,6 +10,7 @@ export interface ProfileDto {
   currentLevel: number | null;
   /** YYYY-MM-DD */
   examDate: string | null;
+  country: string | null;
   minutesPerDay: number;
   studyDays: string[];
   focusSkills: string[];
@@ -80,6 +81,7 @@ export class LearnersService {
           ...(dto.examDate !== undefined && {
             examDate: dto.examDate ? new Date(dto.examDate) : null,
           }),
+          ...(dto.country !== undefined && { country: dto.country }),
           ...(dto.minutesPerDay !== undefined && { minutesPerDay: dto.minutesPerDay }),
           ...(dto.studyDays !== undefined && { studyDays: dto.studyDays }),
         },
@@ -90,8 +92,10 @@ export class LearnersService {
   }
 
   /** Marks onboarding done. A variant must be chosen first (FR-005, FR-007). */
-  async completeOnboarding(userId: string): Promise<ProfileDto> {
-    const current = await this.getProfile(userId);
+  async completeOnboarding(userId: string, answers?: UpdateProfileDto): Promise<ProfileDto> {
+    // Saving the answers and finishing happen in one request, so the app cannot end up
+    // "onboarded" with an empty profile if the connection drops between two calls.
+    const current = answers ? await this.updateProfile(userId, answers) : await this.getProfile(userId);
     if (!current.variant)
       throw new BadRequestException("Choose an exam variant before finishing onboarding");
     const profile = await this.prisma.learnerProfile.update({
@@ -162,6 +166,7 @@ const toProfileDto = (p: ProfileRow): ProfileDto => ({
   targetScore: p.targetScore ? p.targetScore.toNumber() : null,
   currentLevel: p.currentLevel ? p.currentLevel.toNumber() : null,
   examDate: p.examDate ? p.examDate.toISOString().slice(0, 10) : null,
+  country: p.country,
   minutesPerDay: p.minutesPerDay,
   studyDays: p.studyDays,
   focusSkills: p.focusSkills.map((f) => f.skill.code),

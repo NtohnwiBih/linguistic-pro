@@ -1,133 +1,88 @@
-import { Profile } from "./skills";
+/** One monthly price per region; longer subscriptions get a discount. There is no free plan and no tiers. */
+export const DURATIONS = [
+  { months: 1, discount: 0 },
+  { months: 3, discount: 10 },
+  { months: 6, discount: 20 },
+  { months: 12, discount: 30 },
+] as const;
+export type Months = (typeof DURATIONS)[number]["months"];
 
-
-export type Country = {
-  code: string;
-  name: string;
-  flag: string;
-  currency: string;
-  symbol: string;
-  monthly: { focused: number; intensive: number };
+type Region = { currency: string; prefix: string; monthly: number; decimals: 0 | 2 };
+const USD: Region = { currency: "USD", prefix: "$", monthly: 15, decimals: 2 };
+const EUR: Region = { currency: "EUR", prefix: "€", monthly: 14, decimals: 2 };
+const REGIONS: Record<string, Region> = {
+  "United Kingdom": { currency: "GBP", prefix: "£", monthly: 12, decimals: 2 },
+  India: { currency: "INR", prefix: "₹", monthly: 699, decimals: 0 },
+  Nigeria: { currency: "NGN", prefix: "₦", monthly: 9000, decimals: 0 },
+  Canada: { currency: "CAD", prefix: "CA$", monthly: 19, decimals: 2 },
+  Australia: { currency: "AUD", prefix: "A$", monthly: 22, decimals: 2 },
+  "United Arab Emirates": { currency: "AED", prefix: "AED ", monthly: 49, decimals: 2 },
+  Germany: EUR,
+  France: EUR,
 };
+export const regionFor = (country: string): Region => REGIONS[country] ?? USD;
 
-// Configurable country-based pricing (monthly base prices, local currency).
-export const COUNTRIES: Country[] = [
-  {
-    code: "GB",
-    name: "United Kingdom",
-    flag: "🇬🇧",
-    currency: "GBP",
-    symbol: "£",
-    monthly: { focused: 12.99, intensive: 19.99 },
-  },
-  {
-    code: "US",
-    name: "United States",
-    flag: "🇺🇸",
-    currency: "USD",
-    symbol: "$",
-    monthly: { focused: 14.99, intensive: 22.99 },
-  },
-  {
-    code: "CM",
-    name: "Cameroon",
-    flag: "🇨🇲",
-    currency: "XAF",
-    symbol: "FCFA ",
-    monthly: { focused: 3500, intensive: 5500 },
-  },
-  {
-    code: "NG",
-    name: "Nigeria",
-    flag: "🇳🇬",
-    currency: "NGN",
-    symbol: "₦",
-    monthly: { focused: 6500, intensive: 9900 },
-  },
-  {
-    code: "IN",
-    name: "India",
-    flag: "🇮🇳",
-    currency: "INR",
-    symbol: "₹",
-    monthly: { focused: 499, intensive: 799 },
-  },
-  {
-    code: "CA",
-    name: "Canada",
-    flag: "🇨🇦",
-    currency: "CAD",
-    symbol: "CA$",
-    monthly: { focused: 18.99, intensive: 27.99 },
-  },
-  {
-    code: "AU",
-    name: "Australia",
-    flag: "🇦🇺",
-    currency: "AUD",
-    symbol: "A$",
-    monthly: { focused: 19.99, intensive: 29.99 },
-  },
-  {
-    code: "FR",
-    name: "France",
-    flag: "🇫🇷",
-    currency: "EUR",
-    symbol: "€",
-    monthly: { focused: 13.99, intensive: 20.99 },
-  },
-];
+/** Formats without Intl currency styles so the server and the browser print the same text. */
+export function money(region: Region, amount: number) {
+  const whole = Number.isInteger(amount) || region.decimals === 0;
+  return `${region.prefix}${amount.toLocaleString("en-US", { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 })}`;
+}
 
-export type Offer = {
-  name: string;
-  track: "focused" | "intensive";
-  interval: "month" | "3 months";
-  price: number;
-  perMonth: number;
-  currency: string;
-  symbol: string;
-  features: string[];
-};
+export const monthsOf = (label: string): Months =>
+  DURATIONS.find((d) => d.months === Number.parseInt(label, 10))?.months ?? 1;
+export const durationLabel = (months: number) => (months === 1 ? "1 month" : `${months} months`);
 
-/** Intensive when the band gap is ≥1.5 or weekly study ≥ 4h. Quarterly (15% off) when the test is 90+ days away or unbooked. */
-export function buildOffer(p: Profile, country: Country, daysToTest: number | null): Offer {
-  const gap = (p.targetBand ?? 6.5) - (p.currentLevel ?? 5.5);
-  const weeklyMin = p.minutesPerDay * p.days.length;
-  const track = gap >= 1.5 || weeklyMin >= 240 ? "intensive" : "focused";
-  const quarterly = daysToTest === null || daysToTest >= 90;
-  const base = country.monthly[track];
-  const round = (n: number) =>
-    country.currency === "XAF" || country.currency === "NGN" || country.currency === "INR"
-      ? Math.round(n / 100) * 100
-      : Math.round(n * 100) / 100;
-  const price = quarterly ? round(base * 3 * 0.85) : base;
-  const type = p.ieltsType === "general" ? "General Training" : "Academic";
-  const focusNames = p.focus.map((f) => f.charAt(0).toUpperCase() + f.slice(1));
+export function quote(country: string, months: number) {
+  const region = regionFor(country);
+  const discount = DURATIONS.find((d) => d.months === months)?.discount ?? 0;
+  const full = region.monthly * months;
+  const round = (n: number) => (region.decimals === 0 ? Math.round(n) : Math.round(n * 100) / 100);
+  const total = round(full * (1 - discount / 100));
   return {
-    name: `IELTS ${type} · Band ${(p.targetBand ?? 7).toFixed(1)} ${track === "intensive" ? "Intensive" : "Focused"} Plan`,
-    track,
-    interval: quarterly ? "3 months" : "month",
-    price,
-    perMonth: quarterly ? round(price / 3) : price,
-    currency: country.currency,
-    symbol: country.symbol,
-    features: [
-      `Daily ${p.minutesPerDay}-minute sessions on ${p.days.length} day${p.days.length === 1 ? "" : "s"} a week`,
-      focusNames.length
-        ? `Priority drills for ${focusNames.join(", ")}`
-        : "Balanced practice across all four skills",
-      track === "intensive"
-        ? "Unlimited AI-marked Writing & Speaking feedback"
-        : "10 AI-marked Writing & Speaking reviews a month",
-      `Full ${type} mock tests with band estimates`,
-      daysToTest !== null
-        ? `A plan paced to your test in ${daysToTest} days`
-        : "A flexible plan that adapts when you book",
-    ],
+    region,
+    months,
+    discount,
+    monthly: region.monthly,
+    total,
+    perMonth: round(total / months),
+    saving: round(full - total),
   };
 }
 
-export function formatPrice(o: { price: number; symbol: string; currency: string }, n = o.price) {
-  const whole = Number.isInteger(n);
-  return `${o.symbol}${n.toLocaleString("en", { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 })}`;
+/** Credits pay for tests and marking; each subscription month includes an allowance. */
+export const CREDITS = { monthly: 120, mock: 20, practice: 5, marking: 4 } as const;
+export const TOP_UPS = [
+  { credits: 50, share: 0.3 },
+  { credits: 120, share: 0.6 },
+  { credits: 300, share: 1.2 },
+] as const;
+export const topUpPrice = (country: string, share: number) => {
+  const region = regionFor(country);
+  return region.decimals === 0
+    ? Math.round(region.monthly * share)
+    : Math.round(region.monthly * share * 100) / 100;
+};
+
+const MONTH_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+/** The sample learner's current subscription period began on 12 December 2026. */
+export function dateAfter(months: number) {
+  const d = new Date(Date.UTC(2026, 11 + months, 12));
+  return `${d.getUTCDate()} ${MONTH_NAMES[d.getUTCMonth()] ?? ""} ${d.getUTCFullYear()}`;
 }
+/** A subscription renews at the end of the months paid for; credits arrive every month. */
+export const nextSubscriptionDate = (months: number) => dateAfter(months);
+export const nextCreditsDate = () => dateAfter(1);
+export const testCost = (mock: boolean) => (mock ? CREDITS.mock : CREDITS.practice);

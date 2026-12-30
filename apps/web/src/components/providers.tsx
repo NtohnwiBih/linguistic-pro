@@ -1,26 +1,24 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { ThemeProvider } from "next-themes";
+import { useEffect, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { ExperienceProvider } from "@/components/experience-context";
+import { SplashScreen } from "@/components/splash-screen";
 import { Toaster } from "@/components/ui/sonner";
-import { makeQueryClient } from "@/lib/query-client";
-import { hydrateLearnerStore } from "@/stores/learner-store";
 
-/** Client-side providers: theme, server-state cache, persisted store hydration, toasts. */
 export function Providers({ children }: { children: ReactNode }) {
-  const [queryClient] = useState(makeQueryClient);
+  // The splash belongs to the learner app; staff screens open straight away.
+  const isAdmin = usePathname().startsWith("/admin");
 
   useEffect(() => {
-    void hydrateLearnerStore();
+    if (process.env.NODE_ENV === "production") void navigator.serviceWorker?.register("/sw.js");
   }, []);
 
   return (
-    <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
-      <QueryClientProvider client={queryClient}>
-        {children}
-        <Toaster position="top-center" />
-      </QueryClientProvider>
-    </ThemeProvider>
+    <ExperienceProvider>
+      {!isAdmin && <SplashScreen />}
+      {children}
+      <Toaster position="bottom-right" />
+    </ExperienceProvider>
   );
 }

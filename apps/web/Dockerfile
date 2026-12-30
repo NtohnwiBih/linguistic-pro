@@ -19,7 +19,6 @@ COPY apps/web/package.json apps/web/package.json
 COPY apps/api/package.json apps/api/package.json
 RUN pnpm install --frozen-lockfile --ignore-scripts --filter @linguisticpro/web...
 COPY apps/web apps/web
-ENV NODE_OPTIONS=--max-old-space-size=3072
 RUN pnpm --filter @linguisticpro/web build
 
 FROM node:22-slim AS runtime

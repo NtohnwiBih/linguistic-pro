@@ -1,34 +1,28 @@
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
-import type messages from "@/messages/en.json";
-import type { Locale } from "@/i18n/routing";
 
-export type MetaKey = keyof (typeof messages)["meta"];
+type PageMeta = {
+  title: string;
+  description: string;
+  ogTitle?: string;
+  ogDescription?: string;
+  noindex?: boolean;
+  card?: "summary" | "summary_large_image";
+};
 
-interface LocaleParams {
-  params: Promise<{ locale: string }>;
-}
-
-/**
- * Builds `generateMetadata` for a page from the `meta.<key>` messages.
- * Titles get the " — linguisticPro" suffix from the root title template;
- * pass `absolute` to use the message title verbatim (e.g. the landing page).
- */
-export function metadataFor(key: MetaKey, options: { absolute?: boolean } = {}) {
-  return async ({ params }: LocaleParams): Promise<Metadata> => {
-    const { locale } = await params;
-    const t = await getTranslations({ locale: locale as Locale, namespace: `meta.${key}` });
-    const title = t("title");
-    const description = t("description");
-    const fullTitle = options.absolute ? title : `${title} — linguisticPro`;
-
-    return {
-      title: options.absolute ? { absolute: title } : title,
-      description,
-      openGraph: { title: fullTitle, description, type: "website" },
-      twitter: { card: "summary_large_image", title: fullTitle, description },
-    };
+/** One place that shapes page metadata, so every route stays consistent. */
+export function pageMetadata({
+  title,
+  description,
+  ogTitle = title,
+  ogDescription = description,
+  noindex = false,
+  card = "summary_large_image",
+}: PageMeta): Metadata {
+  return {
+    title,
+    description,
+    openGraph: { title: ogTitle, description: ogDescription, type: "website" },
+    twitter: { card },
+    ...(noindex ? { robots: { index: false } } : {}),
   };
 }
-
-export type LocalePageProps = LocaleParams;

@@ -7,10 +7,10 @@ import { Public } from "../common/decorators/public.decorator";
 import type { Env } from "../config/env";
 import type { UserDto } from "../users/user.mapper";
 import { AuthService, type AuthResult, type RequestMeta } from "./auth.service";
-import { ForgotPasswordDto, LoginDto, RegisterDto, ResetPasswordDto } from "./dto/auth.dto";
+import { REFRESH_COOKIE, refreshCookieOptions } from "./session-cookie";
+import { ForgotPasswordDto, LoginDto, RegisterDto, ResetPasswordDto, VerifyEmailDto } from "./dto/auth.dto";
 
-export const REFRESH_COOKIE = "lp_rt";
-const AUTH_PATH = "/api/v1/auth";
+export { REFRESH_COOKIE };
 
 interface SessionResponse {
   accessToken: string;
@@ -82,6 +82,20 @@ export class AuthController {
     await this.auth.resetPassword(dto);
   }
 
+  @Post("verify-email")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async verifyEmail(@Body() dto: VerifyEmailDto) {
+    await this.auth.verifyEmail(dto.token);
+  }
+
+  @Post("resend-verification")
+  @HttpCode(HttpStatus.ACCEPTED)
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  async resendVerification(@Body() dto: ForgotPasswordDto) {
+    await this.auth.resendVerification(dto.email);
+  }
+
   private respond(res: Response, result: AuthResult): SessionResponse {
     res.cookie(REFRESH_COOKIE, result.refreshToken, {
       ...this.cookieOptions(),
@@ -91,13 +105,7 @@ export class AuthController {
   }
 
   private cookieOptions(): CookieOptions {
-    return {
-      httpOnly: true,
-      secure: this.config.get("NODE_ENV", { infer: true }) === "production",
-      // The web app and API share a site (nginx proxies /api), so Strict works and blocks CSRF.
-      sameSite: "strict",
-      path: AUTH_PATH,
-    };
+    return refreshCookieOptions(this.config.get("NODE_ENV", { infer: true }) === "production");
   }
 }
 

@@ -1,0 +1,1 @@
+ALTER TABLE "LearnerProfile" ADD COLUMN IF NOT EXISTS "country" CHAR(2);

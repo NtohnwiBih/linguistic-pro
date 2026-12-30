@@ -13,6 +13,7 @@ import { HealthController } from "./health/health.controller.ts";
 import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter.ts";
 import { JwtAuthGuard } from "./common/guards/jwt-auth.guard.ts";
 import { RolesGuard } from "./common/guards/roles.guard.ts";
+import { AdminModule } from "./admin/admin.module.ts";
 
 @Module({
   imports: [
@@ -30,11 +31,11 @@ import { RolesGuard } from "./common/guards/roles.guard.ts";
     UsersModule,
     LearnersModule,
     ExamsModule,
+    AdminModule,
   ],
   controllers: [HealthController],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
-    // Order matters: throttle, then authenticate, then authorize.
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },

@@ -25,6 +25,7 @@ enum UserRole {
   TUTOR
   CONTENT_AUTHOR
   REVIEWER
+  DEVELOPER
   ADMIN
 }
 
@@ -203,6 +204,7 @@ model User {
 
   profile                LearnerProfile?
   identities             AuthIdentity[]
+  emailVerificationTokens EmailVerificationToken[]
   refreshTokens          RefreshToken[]
   passwordResetTokens    PasswordResetToken[]
   sessions               PracticeSession[]
@@ -225,6 +227,7 @@ model User {
   reviewedExplanations   Explanation[]            @relation("ExplanationReviewer")
   mediaAssets            MediaAsset[]
   auditEvents            AuditEvent[]
+  emailTemplates         EmailTemplate[]
   aiGenerations          AiGeneration[]
   causeAssessments       MistakeCauseAssessment[]
 
@@ -265,6 +268,19 @@ model RefreshToken {
   @@index([userId])
   @@index([familyId])
   @@index([expiresAt])
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime  @db.Timestamptz(6)
+  usedAt    DateTime? @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model PasswordResetToken {
@@ -467,6 +483,8 @@ model LearnerProfile {
   targetScore   Decimal?  @db.Decimal(3, 1)
   currentLevel  Decimal?  @db.Decimal(3, 1)
   examDate      DateTime? @db.Date
+  /// ISO 3166-1 alpha-2 country the learner studies from; drives local pricing.
+  country       String?   @db.Char(2)
   minutesPerDay Int       @default(30)
   studyDays     Weekday[] @default([MON, TUE, WED, THU, FRI])
   onboardedAt   DateTime? @db.Timestamptz(6)
@@ -1190,4 +1208,24 @@ model AuditEvent {
   @@index([entityType, entityId])
   @@index([actorId, createdAt(sort: Desc)])
   @@index([createdAt])
+}
+
+// ───────────────────────────── Email templates ─────────────────────────────
+
+/// Admin-managed HTML email. `key` is what the code asks for (e.g. "password-reset").
+/// `js` is kept only for the admin preview: mail clients ignore scripts, so it is never sent.
+model EmailTemplate {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  key         String   @unique
+  name        String
+  subject     String
+  /// Full markup, including any <style> block. Placeholders: {{name}} (escaped), {{{html}}} (raw).
+  html        String
+  js          String   @default("")
+  isActive    Boolean  @default(true)
+  updatedById String?  @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  updatedBy User? @relation(fields: [updatedById], references: [id], onDelete: SetNull)
 }

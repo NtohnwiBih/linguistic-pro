@@ -1,10 +1,21 @@
-node_modules/
-.next/
-dist/
-.turbo/
-coverage/
+node_modules
+.next
+out
+dist
+coverage
+*.tsbuildinfo
+next-env.d.ts
+
+# env files (keep the example)
 .env
 .env.*
 !.env.example
-*.log
+
+# misc
 .DS_Store
+.turbo
+npm-debug.log*
+pnpm-debug.log*
+
+# Listening MP3s are large binaries: add them locally under apps/web/public/audio (see its README).
+apps/web/public/audio/*.mp3
