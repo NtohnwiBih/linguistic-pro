@@ -1,5 +1,8 @@
 "use client";
 
+import { toast } from "sonner";
+import { saveOnboarding } from "@/lib/onboarding-save";
+
 import { DURATIONS, durationLabel, money, quote, regionFor } from "@/lib/pricing";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -289,13 +292,21 @@ export function OnboardingExperience() {
                 <CheckCircle2 size={21} />
                 <p>
                   {Number(data.days) * Number(data.minutes)} minutes a week for your goals. Your
-                  preferences are kept only while this preview is open; dashboard scores remain
+                  preferences are saved to your account; dashboard scores remain
                   sample data.
                 </p>
               </div>
               <button
                 className="primary-button"
-                onClick={() => {
+                onClick={async () => {
+                  try {
+                    await saveOnboarding(data);
+                  } catch (cause) {
+                    toast.error("Your answers weren’t saved", {
+                      description: (cause as Error).message,
+                    });
+                    return;
+                  }
                   experience.setCompleted(true);
                   router.push("/");
                 }}

@@ -40,6 +40,10 @@ type Experience = {
   setEmail: (value: string) => void;
   setVerified: (value: boolean) => void;
   setCompleted: (value: boolean) => void;
+  /** True once the API has been asked who is signed in. */
+  checked: boolean;
+  role: string;
+  setRole: (value: string) => void;
   setProfile: (value: LearningProfile) => void;
   /** Credits left; they pay for tests and marking. */
   credits: number;
@@ -58,6 +62,8 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
   const [completed, setCompleted] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   const [restored, setRestored] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const [role, setRole] = useState("");
   // The saved session is read after the first render so server and browser agree.
   useEffect(() => {
     const session = readSession();
@@ -77,9 +83,12 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
         setName(live.user.name);
         setEmail(live.user.email);
         setVerified(live.user.emailVerified === true);
-        setCompleted((done) => done || live.onboarded);
+        setCompleted(live.onboarded);
+        setRole(live.user.role ?? "");
       })
-      .catch(() => {});
+      // Offline: trust the cached session.
+      .catch(() => setVerified(true))
+      .finally(() => setChecked(true));
   }, []);
   useEffect(() => {
     if (restored) writeSession(signedIn ? { name, email, completed } : null);
@@ -88,6 +97,7 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(() => {
     void logout().catch(() => {});
     setCompleted(false);
+    setRole("");
     setName("");
     setEmail("");
     setSignedIn(false);
@@ -118,6 +128,9 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
         setEmail,
         setVerified,
         setCompleted,
+        checked,
+        role,
+        setRole,
         setProfile,
         credits,
         usage,

@@ -1,32 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { ArrowRight, CheckCircle2, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { useExperience } from "@/components/experience-context";
 import appleLogo from "@/assets/apple-sign-in-logo.svg.asset.json";
 
-type Provider = "google" | "apple";
-type AuthMode = "sign-in" | "sign-up";
-
-const providers = {
-  google: {
-    name: "Google",
-    email: "jamie.lee@example.com",
-  },
-  apple: {
-    name: "Apple",
-    email: "jamie.lee@privaterelay.example",
-  },
-} as const;
+/** A full-page redirect: the provider returns the browser to /oauth/callback. */
+const start = (provider: "google" | "apple") =>
+  window.location.assign(`/api/v1/auth/oauth/${provider}/start`);
 
 function GoogleLogo() {
   return (
@@ -51,30 +30,15 @@ function GoogleLogo() {
   );
 }
 
-export function OAuthSimulation({ mode }: { mode: AuthMode }) {
-  const experience = useExperience();
-  const router = useRouter();
-  const [provider, setProvider] = useState<Provider | null>(null);
-  const selected = provider ? providers[provider] : null;
-
-  function completeDemo() {
-    if (!provider || !selected) return;
-    experience.setName(experience.name || "Jamie Lee");
-    experience.setEmail(selected.email);
-    experience.setVerified(true);
-    experience.signIn();
-    setProvider(null);
-    router.push(mode === "sign-in" && experience.completed ? "/" : "/onboarding");
-  }
-
+export function OAuthSimulation(_: { mode: "sign-in" | "sign-up" }) {
   return (
     <>
-      <div className="oauth-options" aria-label="Demo social sign-in options">
+      <div className="oauth-options" aria-label="Social sign-in options">
         <Button
           type="button"
           variant="outline"
           className="oauth-provider-button oauth-google"
-          onClick={() => setProvider("google")}
+          onClick={() => start("google")}
         >
           <GoogleLogo />
           Continue with Google
@@ -83,7 +47,7 @@ export function OAuthSimulation({ mode }: { mode: AuthMode }) {
           type="button"
           variant="outline"
           className="oauth-provider-button oauth-apple"
-          onClick={() => setProvider("apple")}
+          onClick={() => start("apple")}
         >
           <img src={appleLogo.url} alt="" aria-hidden="true" className="oauth-apple-logo" />
           Continue with Apple
@@ -94,51 +58,6 @@ export function OAuthSimulation({ mode }: { mode: AuthMode }) {
         or continue with email
         <span />
       </div>
-      <Dialog
-        open={provider !== null}
-        onOpenChange={(open) => {
-          if (!open) setProvider(null);
-        }}
-      >
-        <DialogContent className="oauth-dialog">
-          {selected && (
-            <>
-              <DialogHeader>
-                <span className="eyebrow">DEMO OAUTH CHANNEL</span>
-                <DialogTitle>Continue with {selected.name}</DialogTitle>
-                <DialogDescription>
-                  This simulates the {selected.name} sign-in channel. No external page opens and no
-                  provider account is accessed.
-                </DialogDescription>
-              </DialogHeader>
-              <div className="oauth-demo-account">
-                <span className="oauth-demo-avatar" aria-hidden="true">
-                  JL
-                </span>
-                <span>
-                  <strong>{experience.name || "Jamie Lee"}</strong>
-                  <small>{selected.email}</small>
-                </span>
-                <CheckCircle2 size={20} aria-hidden="true" />
-              </div>
-              <p className="oauth-demo-note">
-                <ShieldCheck size={18} aria-hidden="true" />
-                <span>
-                  Only a local demo session is created. No password, token or provider data is
-                  requested.
-                </span>
-              </p>
-              <Button className="oauth-confirm" onClick={completeDemo}>
-                Complete demo {mode === "sign-up" ? "sign-up" : "sign-in"}
-                <ArrowRight size={16} />
-              </Button>
-              <Button variant="ghost" onClick={() => setProvider(null)}>
-                Cancel
-              </Button>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
     </>
   );
 }

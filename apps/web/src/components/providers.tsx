@@ -3,6 +3,7 @@
 import { useEffect, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { ExperienceProvider } from "@/components/experience-context";
+import { RouteGuard } from "@/components/route-guard";
 import { SplashScreen } from "@/components/splash-screen";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -17,7 +18,7 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <ExperienceProvider>
       {!isAdmin && <SplashScreen />}
-      {children}
+      <RouteGuard>{children}</RouteGuard>
       <Toaster position="bottom-right" />
     </ExperienceProvider>
   );

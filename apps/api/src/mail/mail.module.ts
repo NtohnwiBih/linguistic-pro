@@ -1,6 +1,7 @@
 import { Global, Module } from "@nestjs/common";
+import { EmailTrackingController } from "./email-tracking.controller";
 import { MailService } from "./mail.service";
 
 @Global()
-@Module({ providers: [MailService], exports: [MailService] })
+@Module({ controllers: [EmailTrackingController], providers: [MailService], exports: [MailService] })
 export class MailModule {}

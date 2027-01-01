@@ -5,7 +5,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Env } from "../../config/env";
 import { generateToken } from "../../common/utils/tokens";
 import { AuthService, type AuthResult, type RequestMeta } from "../auth.service";
-import { googleProvider, type OidcProvider } from "./oidc-provider";
+import { appleProvider, googleProvider, type OidcProvider } from "./oidc-provider";
 
 /** Short-lived, signed record of one sign-in attempt, kept in a cookie on the person's browser. */
 interface AttemptState {
@@ -27,6 +27,17 @@ const safeEqual = (a: string, b: string) => {
   return x.length === y.length && timingSafeEqual(x, y);
 };
 
+/** Apple sends the name once, beside the code rather than in the ID token. */
+function nameFromApple(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  try {
+    const { name } = JSON.parse(raw) as { name?: { firstName?: string; lastName?: string } };
+    return [name?.firstName, name?.lastName].filter(Boolean).join(" ").slice(0, 80) || null;
+  } catch {
+    return null;
+  }
+}
+
 @Injectable()
 export class OAuthService {
   private readonly providerMap = new Map<string, OidcProvider>();
@@ -39,6 +50,14 @@ export class OAuthService {
     const id = this.config.get("GOOGLE_CLIENT_ID", { infer: true });
     const secret = this.config.get("GOOGLE_CLIENT_SECRET", { infer: true });
     if (id && secret) this.providerMap.set("google", googleProvider(id, secret));
+
+    const clientId = this.config.get("APPLE_CLIENT_ID", { infer: true });
+    const teamId = this.config.get("APPLE_TEAM_ID", { infer: true });
+    const keyId = this.config.get("APPLE_KEY_ID", { infer: true });
+    const privateKey = this.config.get("APPLE_PRIVATE_KEY", { infer: true });
+    if (clientId && teamId && keyId && privateKey) {
+      this.providerMap.set("apple", appleProvider({ clientId, teamId, keyId, privateKey }));
+    }
   }
 
   /** Lets tests (and future providers) register a configured provider. */
@@ -71,7 +90,7 @@ export class OAuthService {
   /** Verifies the returned state against the cookie, then trades the code for a signed-in session. */
   async complete(
     providerName: string,
-    query: { code?: unknown; state?: unknown },
+    query: { code?: unknown; state?: unknown; user?: unknown },
     cookie: string | undefined,
     meta: RequestMeta,
   ): Promise<{ session: AuthResult; isNew: boolean }> {
@@ -89,7 +108,8 @@ export class OAuthService {
       codeVerifier: attempt.verifier,
       nonce: attempt.nonce,
     });
-    return this.auth.signInWithIdentity(providerName, profile, meta);
+    const name = profile.name ?? nameFromApple(query.user);
+    return this.auth.signInWithIdentity(providerName, { ...profile, name }, meta);
   }
 
   redirectUri(providerName: string): string {

@@ -38,9 +38,9 @@ const t = (
   subject,
   body,
   status,
-  senderName: group === "Authentication" ? "LinguisticPro Accounts" : "Lingi at LinguisticPro",
-  senderEmail:
-    group === "Authentication" ? "accounts@linguisticpro.example" : "hello@linguisticpro.example",
+  // Empty sender fields fall back to the server’s MAIL_FROM.
+  senderName: "",
+  senderEmail: "",
   updated: NOW - daysAgo * DAY,
 });
 const A = "Authentication";
@@ -59,7 +59,7 @@ export const seedTemplates: Template[] = [
     A,
     "Welcome email",
     "Welcome to LinguisticPro, {{first_name}}",
-    `<h1>Big dreams. Small steps.</h1>\n<p>Hi {{first_name}}, your plan towards band <strong>{{target_band}}</strong> is ready. Ten focused minutes today is a great start.</p>\n${btn("Start my first lesson", "https://linguisticpro.example/practice")}`,
+    `<h1>Big dreams. Small steps.</h1>\n<p>Hi {{first_name}}, your email is confirmed. Ten focused minutes today is a great start.</p>\n${btn("Start my first lesson", "{{app_url}}")}`,
     30,
   ),
   t(
@@ -154,20 +154,28 @@ export const seedTemplates: Template[] = [
   ),
 ];
 
+/** The key the API looks up when it sends each kind of email. */
+export const templateKey = (id: string) =>
+  ({ verify: "email-verification", reset: "password-reset", changed: "password-changed" })[id] ?? id;
+
+/** Recovers the editable body from the full document that was saved. */
+export const bodyOf = (html: string) =>
+  html.match(/<span>Pro<\/span>\.<\/div>([\s\S]*)<\/div>\s*<p class="foot">/)?.[1] ?? html;
+
 /** Wraps template HTML in the brand's email styling, with variables filled in. */
 export function renderEmail(body: string, values: Record<string, string>) {
   const filled = body.replace(/\{\{(\w+)\}\}/g, (match, key: string) => values[key] ?? match);
   return `<!doctype html><html><head><meta charset="utf-8"><style>
-  body{margin:0;padding:20px 12px;background:oklch(0.982 0.009 87);font-family:"DM Sans",Arial,sans-serif;color:oklch(0.27 0.026 160);font-size:15px;line-height:1.6}
-  .card{max-width:520px;margin:auto;background:#fff;border:1px solid oklch(0.91 0.013 110);border-radius:18px;padding:28px 24px}
-  .brand{font-weight:800;font-size:20px;letter-spacing:-1px;color:oklch(0.37 0.055 163);margin-bottom:18px}
+  body{margin:0;padding:20px 12px;background:#faf8f2;font-family:"DM Sans",Arial,sans-serif;color:#1f2b24;font-size:15px;line-height:1.6}
+  .card{max-width:520px;margin:auto;background:#fff;border:1px solid #e0e5dc;border-radius:18px;padding:28px 24px}
+  .brand{font-weight:800;font-size:20px;letter-spacing:-1px;color:#24503f;margin-bottom:18px}
   .brand span{font-weight:500}
   h1{font-size:22px;line-height:1.25;letter-spacing:-0.6px;margin:0 0 12px}
   h2{font-size:17px;margin:18px 0 8px}
   p{margin:0 0 14px;overflow-wrap:anywhere}
-  a{color:oklch(0.37 0.055 163)}
-  .button{display:inline-block;background:oklch(0.37 0.055 163);color:#fff;text-decoration:none;font-weight:600;font-size:14px;padding:11px 18px;border-radius:8px}
-  .muted,.foot{color:oklch(0.55 0.018 160);font-size:12px}
+  a{color:#24503f}
+  .button{display:inline-block;background:#24503f;color:#fff;text-decoration:none;font-weight:600;font-size:14px;padding:11px 18px;border-radius:8px}
+  .muted,.foot{color:#6c7770;font-size:12px}
   .foot{max-width:520px;margin:16px auto 0;text-align:center}
   </style></head><body><div class="card"><div class="brand">linguistic<span>Pro</span>.</div>${filled}</div>
   <p class="foot">Small steps. Extraordinary possibilities.<br>You receive this email because you have a LinguisticPro account.</p></body></html>`;

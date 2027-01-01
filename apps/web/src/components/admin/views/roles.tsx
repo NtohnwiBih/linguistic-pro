@@ -18,7 +18,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ago, initials, me } from "@/lib/admin/data";
 import { ACTIONS, MODULES, grant, k, type Action, type Module, type Role } from "@/lib/admin/roles";
 import { cn } from "@/lib/utils";
-import { useAdmin } from "../admin-context";
 import {
   ConfirmDialog,
   EmptyState,
@@ -28,9 +27,10 @@ import {
   Panel,
   StatusBadge,
 } from "../ui";
+import { useRolesData } from "../use-roles-data";
 
 export function RolesView() {
-  const { log, roles, setRoles, members, setMembers, changes, note, giveRole } = useAdmin();
+  const { log, roles, setRoles, members, setMembers, changes, note, giveRole } = useRolesData();
   const [selected, setSelected] = useState("developer");
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState({
@@ -233,7 +233,6 @@ export function RolesView() {
                         return;
                       }
                       giveRole(p, next);
-                      toast.success(`${p.name} is now ${next}`);
                     }}
                   />
                 </li>
@@ -316,7 +315,7 @@ export function RolesView() {
                 const source = roles.find((r) => r.name === draft.copy);
                 const id = `role-${roles.length}`;
                 const name = draft.name.trim();
-                setRoles((list) => [
+                const added = setRoles((list) => [
                   ...list,
                   {
                     id,
@@ -328,6 +327,7 @@ export function RolesView() {
                   },
                 ]);
                 setSelected(id);
+                if (!added) return;
                 note(`Created role ${name}`);
                 log({ type: "Role", action: "Created role", resource: name });
                 toast.success(`Role ${name} created`);
@@ -381,7 +381,6 @@ export function RolesView() {
               disabled={!invite.name.trim() || !/^\S+@\S+\.\S+$/.test(invite.email)}
               onClick={() => {
                 giveRole({ name: invite.name.trim(), email: invite.email }, invite.role);
-                toast.success(`${invite.name.trim()} added as ${invite.role}`);
                 setInvite({ name: "", email: "", role: "Support Agent" });
                 setInviting(false);
               }}

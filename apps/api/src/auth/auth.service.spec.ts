@@ -102,6 +102,9 @@ async function setup() {
   const mail = {
     sendPasswordReset: vi.fn().mockResolvedValue(undefined),
     sendVerification: vi.fn().mockResolvedValue(undefined),
+    markClicked: vi.fn().mockResolvedValue(undefined),
+    sendWelcome: vi.fn().mockResolvedValue(undefined),
+    sendPasswordChanged: vi.fn().mockResolvedValue(undefined),
   };
   const jwt = new JwtService({ secret: "s".repeat(40) });
   const service = new AuthService(fake.prisma as any, jwt, config as any, mail as any);

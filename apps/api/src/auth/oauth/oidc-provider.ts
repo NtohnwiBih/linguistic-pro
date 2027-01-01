@@ -1,4 +1,4 @@
-import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
+import { createRemoteJWKSet, importPKCS8, SignJWT, jwtVerify, type JWTVerifyGetKey } from "jose";
 
 /** What we trust about a person after the provider has vouched for them. */
 export interface OAuthProfile {
@@ -16,7 +16,10 @@ export interface OidcProviderConfig {
   tokenEndpoint: string;
   jwksUri: string;
   clientId: string;
-  clientSecret: string;
+  /** A fixed secret, or one minted per request (Apple). */
+  clientSecret: string | (() => Promise<string>);
+  /** Extra authorization parameters. */
+  params?: Record<string, string>;
   scopes: string[];
 }
 
@@ -60,8 +63,7 @@ export class OidcProvider {
       nonce: input.nonce,
       code_challenge: input.codeChallenge,
       code_challenge_method: "S256",
-      // Always let the person pick an account, so a shared device does not silently reuse one.
-      prompt: "select_account",
+      ...this.config.params,
     }).toString();
     return url.toString();
   }
@@ -72,6 +74,8 @@ export class OidcProvider {
     codeVerifier: string;
     nonce: string;
   }): Promise<OAuthProfile> {
+    const { clientSecret } = this.config;
+    const secret = typeof clientSecret === "string" ? clientSecret : await clientSecret();
     const response = await this.http(this.config.tokenEndpoint, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
@@ -80,7 +84,7 @@ export class OidcProvider {
         code: input.code,
         redirect_uri: input.redirectUri,
         client_id: this.config.clientId,
-        client_secret: this.config.clientSecret,
+        client_secret: secret,
         code_verifier: input.codeVerifier,
       }),
       signal: AbortSignal.timeout(10_000),
@@ -120,6 +124,42 @@ export const googleProvider = (clientId: string, clientSecret: string, deps?: De
       clientId,
       clientSecret,
       scopes: ["openid", "email", "profile"],
+      // Always let the person pick an account, so a shared device does not silently reuse one.
+      params: { prompt: "select_account" },
+    },
+    deps,
+  );
+
+export interface AppleCredentials {
+  clientId: string;
+  teamId: string;
+  keyId: string;
+  /** Contents of the .p8 file; literal "\\n" sequences are accepted. */
+  privateKey: string;
+}
+
+export const appleProvider = (apple: AppleCredentials, deps?: Deps) =>
+  new OidcProvider(
+    {
+      name: "apple",
+      issuer: "https://appleid.apple.com",
+      authorizationEndpoint: "https://appleid.apple.com/auth/authorize",
+      tokenEndpoint: "https://appleid.apple.com/auth/token",
+      jwksUri: "https://appleid.apple.com/auth/keys",
+      clientId: apple.clientId,
+      // Apple's "client secret" is a short-lived JWT signed with your private key.
+      clientSecret: async () =>
+        new SignJWT({})
+          .setProtectedHeader({ alg: "ES256", kid: apple.keyId })
+          .setIssuer(apple.teamId)
+          .setSubject(apple.clientId)
+          .setAudience("https://appleid.apple.com")
+          .setIssuedAt()
+          .setExpirationTime("5m")
+          .sign(await importPKCS8(apple.privateKey.replace(/\\n/g, "\n"), "ES256")),
+      scopes: ["name", "email"],
+      // Required by Apple when asking for name or email: the answer comes back as a POST.
+      params: { response_mode: "form_post" },
     },
     deps,
   );

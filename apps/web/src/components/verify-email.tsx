@@ -5,12 +5,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, Mail } from "lucide-react";
 import { useExperience } from "@/components/experience-context";
+import { homeFor } from "@/lib/home";
 import { resendVerification, restoreSession, verifyEmail } from "@/lib/api/auth";
 
 type State = "waiting" | "checking" | "verified" | "failed";
 
 export function VerifyEmail() {
-  const { email, setVerified } = useExperience();
+  const { email, setVerified, signOut, signIn, setRole, setCompleted } = useExperience();
   const router = useRouter();
   const [state, setState] = useState<State>("waiting");
   const [message, setMessage] = useState("");
@@ -44,10 +45,18 @@ export function VerifyEmail() {
       const session = await restoreSession();
       if (!session) return router.push("/sign-in");
       if (!session.user.emailVerified) {
+        // The link verified one account while this browser is signed in to another.
+        if (state === "verified") {
+          signOut();
+          return router.push("/sign-in");
+        }
         return setMessage("Not verified yet. Open the link in your email first.");
       }
       setVerified(true);
-      router.push(session.onboarded ? "/" : "/onboarding");
+      signIn();
+      setRole(session.user.role ?? "");
+      setCompleted(session.onboarded);
+      router.push(homeFor(session.user.role, session.onboarded));
     } catch (cause) {
       setMessage((cause as Error).message);
     }

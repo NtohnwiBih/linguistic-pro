@@ -25,8 +25,9 @@ enum UserRole {
   TUTOR
   CONTENT_AUTHOR
   REVIEWER
-  DEVELOPER
   ADMIN
+  DEVELOPER
+  SUPPORT_AGENT
 }
 
 enum UserStatus {
@@ -234,6 +235,13 @@ model User {
   @@index([status])
   @@index([role])
 }
+
+model RolePermission {
+  role      UserRole @id
+  grants    Json
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+}
+
 
 /// External identity (Google, Apple, …). Reserved for social sign-in.
 model AuthIdentity {
@@ -1222,10 +1230,25 @@ model EmailTemplate {
   /// Full markup, including any <style> block. Placeholders: {{name}} (escaped), {{{html}}} (raw).
   html        String
   js          String   @default("")
+  /// Empty means "use MAIL_FROM".
+  senderName  String   @default("")
+  senderEmail String   @default("")
   isActive    Boolean  @default(true)
   updatedById String?  @db.Uuid
   createdAt   DateTime @default(now()) @db.Timestamptz(6)
   updatedAt   DateTime @updatedAt @db.Timestamptz(6)
 
   updatedBy User? @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+}
+
+model EmailDelivery {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  key       String
+  recipient String
+  status    String    @default("SENT")
+  openedAt  DateTime? @db.Timestamptz(6)
+  clickedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([createdAt])
 }

@@ -201,7 +201,7 @@ export class AuthService {
     });
   }
 
-    /** Safe to repeat: a link for an already verified account succeeds. */
+  /** Safe to repeat: a link for an already verified account succeeds. */
   async verifyEmail(token: string): Promise<void> {
     const record = await this.prisma.emailVerificationToken.findUnique({
       where: { tokenHash: hashToken(token) },
@@ -216,6 +216,9 @@ export class AuthService {
       this.prisma.emailVerificationToken.update({ where: { id: record.id }, data: { usedAt: now } }),
       this.prisma.user.update({ where: { id: record.userId }, data: { emailVerifiedAt: now } }),
     ]);
+    const appUrl = this.config.get("APP_URL", { infer: true });
+    await this.mail.markClicked("email-verification", record.user.email);
+    await this.mail.sendWelcome(record.user.email, record.user.name, appUrl);
   }
 
   /** Silent for unknown or verified emails, so it cannot be used to discover accounts. */
@@ -292,6 +295,12 @@ export class AuthService {
         data: { revokedAt: now },
       });
     });
+    const user = await this.prisma.user.findUnique({ where: { id: record.userId } });
+    if (user) {
+      const appUrl = this.config.get("APP_URL", { infer: true });
+      await this.mail.markClicked("password-reset", user.email);
+      await this.mail.sendPasswordChanged(user.email, user.name, `${appUrl}/forgot-password`);
+    }
   }
 
   /** The records every account starts with, shared by password and provider sign-up. */

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Bold,
   Heading1,
@@ -32,15 +32,24 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { NOW, ago, compact, fmtDate, getSeries, me, num, pct } from "@/lib/admin/data";
+import { NOW, ago, compact, fmtDate, num, pct } from "@/lib/admin/data";
 import {
   VARIABLES,
-  campaigns,
+  bodyOf,
+  templateKey,
   renderEmail,
   seedTemplates,
   type Campaign,
   type Template,
 } from "@/lib/admin/email";
+import {
+  createTemplate,
+  deleteTemplate,
+  getTemplate,
+  listTemplates,
+  saveTemplate,
+  testSendTemplate,
+} from "@/lib/api/admin";
 import { cn } from "@/lib/utils";
 import { useAdmin } from "../admin-context";
 import { TrendChart } from "../charts";
@@ -55,6 +64,7 @@ import {
   StatusBadge,
   type Column,
 } from "../ui";
+import { useEmailAnalytics } from "../use-email-analytics";
 
 const GROUPS = ["Authentication", "Marketing and engagement"] as const;
 const rate = (a: number, b: number) => (b ? (a / b) * 100 : 0);
@@ -67,9 +77,64 @@ export function EmailView() {
   const [device, setDevice] = useState("desktop");
   const [sampleId, setSampleId] = useState(users[0]?.id ?? "");
   const [testOpen, setTestOpen] = useState(false);
-  const [testTo, setTestTo] = useState(me.email);
   const [type, setType] = useState("All types");
   const area = useRef<HTMLTextAreaElement>(null);
+
+  /** Template id on this screen → id in the database, for those already saved. */
+  const [remote, setRemote] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    async function load() {
+      const rows = await listTemplates();
+      const ids: Record<string, string> = {};
+      const list = await Promise.all(
+        seedTemplates.map(async (seed): Promise<Template> => {
+          const row = rows.find((r) => r.key === templateKey(seed.id));
+          if (!row) return { ...seed, status: "Draft" };
+          const full = await getTemplate(row.id);
+          ids[seed.id] = row.id;
+          return {
+            ...seed,
+            name: full.name,
+            subject: full.subject,
+            body: bodyOf(full.html),
+            senderName: full.senderName,
+            senderEmail: full.senderEmail,
+            status: full.isActive ? "Live" : "Draft",
+            updated: Date.parse(full.updatedAt),
+          };
+        }),
+      );
+      const builtIn = new Set(seedTemplates.map((s) => templateKey(s.id)));
+      const custom = await Promise.all(
+        rows
+          .filter((row) => !builtIn.has(row.key))
+          .map(async (row): Promise<Template> => {
+            const full = await getTemplate(row.id);
+            ids[row.key] = row.id;
+            return {
+              id: row.key,
+              group: "Marketing and engagement",
+              name: full.name,
+              subject: full.subject,
+              senderName: full.senderName,
+              senderEmail: full.senderEmail,
+              body: bodyOf(full.html),
+              status: full.isActive ? "Live" : "Draft",
+              updated: Date.parse(full.updatedAt),
+            };
+          }),
+      );
+      setRemote(ids);
+      setTemplates([...list, ...custom]);
+    }
+    load().catch((cause: Error) =>
+      toast.error("Could not load templates", { description: cause.message }),
+    );
+  }, []);
+
+  const [newName, setNewName] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState("");
 
   const saved = templates.find((x) => x.id === selectedId) ?? templates[0];
   if (!saved) return null;
@@ -106,7 +171,25 @@ export function EmailView() {
       el?.setSelectionRange(start + before.length, start + before.length + picked.length);
     });
   };
-  const save = (status: Template["status"]) => {
+  const save = async (status: Template["status"]) => {
+    const input = {
+      key: templateKey(current.id),
+      name: current.name,
+      subject: current.subject,
+      html: renderEmail(current.body, {}),
+      js: "",
+      senderName: current.senderName,
+      senderEmail: current.senderEmail,
+      isActive: status === "Live",
+    };
+    try {
+      const id = remote[current.id];
+      const stored = id ? await saveTemplate(id, input) : await createTemplate(input);
+      setRemote((ids) => ({ ...ids, [current.id]: stored.id }));
+    } catch (cause) {
+      toast.error("Template not saved", { description: (cause as Error).message });
+      return;
+    }
     const next = { ...current, status, updated: NOW };
     setTemplates((list) => list.map((x) => (x.id === next.id ? next : x)));
     setDraft(null);
@@ -118,22 +201,60 @@ export function EmailView() {
       after: `Subject: ${current.subject}`,
     });
     toast.success(status === "Live" ? "Template published" : "Draft saved", {
-      description: `${current.name} · saved in this preview only.`,
+      description: current.name,
     });
   };
 
+  const add = () => {
+    const name = newName.trim();
+    const id = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    if (id.length < 2 || templates.some((x) => x.id === id || templateKey(x.id) === id)) {
+      toast.error("Choose a different name");
+      return;
+    }
+    const blank: Template = {
+      id,
+      group: "Marketing and engagement",
+      name,
+      subject: name,
+      senderName: "",
+      senderEmail: "",
+      body: "<p>Hi {{first_name}},</p>",
+      status: "Draft",
+      updated: NOW,
+    };
+    setTemplates((list) => [...list, blank]);
+    setSelectedId(id);
+    setNewName("");
+  };
+
+  /** Built-in templates go back to their default text; custom ones disappear. */
+  const remove = async () => {
+    const id = remote[current.id];
+    if (confirmDelete !== current.id) return setConfirmDelete(current.id);
+    try {
+      if (id) await deleteTemplate(id);
+    } catch (cause) {
+      toast.error("Template not deleted", { description: (cause as Error).message });
+      return;
+    }
+    const seed = seedTemplates.find((x) => x.id === current.id);
+    setTemplates((list) =>
+      seed
+        ? list.map((x) => (x.id === seed.id ? { ...seed, status: "Draft" } : x))
+        : list.filter((x) => x.id !== current.id),
+    );
+    setRemote(({ [current.id]: _removed, ...rest }) => rest);
+    if (!seed) setSelectedId(seedTemplates[0]!.id);
+    setDraft(null);
+    setConfirmDelete("");
+    toast.success("Template deleted", { description: current.name });
+  };
+
+  const { campaigns, delivery } = useEmailAnalytics(range);
   const sentCampaigns = campaigns.filter((c) => c.sent > 0);
   const total = (key: "sent" | "delivered" | "opened" | "clicked" | "bounced" | "failed") =>
     sentCampaigns.reduce((s, c) => s + c[key], 0);
-  const delivery = getSeries(range).map((p) => {
-    const sent = Math.round(p.dau * 0.9);
-    return {
-      label: p.label,
-      sent,
-      delivered: Math.round(sent * 0.984),
-      opened: Math.round(sent * 0.41),
-    };
-  });
   const campaignColumns: Column<Campaign>[] = [
     {
       key: "name",
@@ -215,7 +336,7 @@ export function EmailView() {
       <PageHeader
         kicker="Email and communications"
         title="Every email, in your voice"
-        description="Edit and preview the emails learners receive, then review how campaigns were delivered. Nothing is sent from this preview."
+        description="Edit and preview the emails learners receive, then review how campaigns were delivered. Templates are saved to the server; delivery figures come from real sends."
       />
       <Tabs defaultValue="templates">
         <TabsList className="mb-4 flex h-auto w-full justify-start overflow-x-auto sm:w-auto">
@@ -225,6 +346,24 @@ export function EmailView() {
         </TabsList>
 
         <TabsContent value="templates">
+          <form
+            className="mb-4 flex gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              add();
+            }}
+          >
+            <input
+              aria-label="New template name"
+              placeholder="New template name"
+              className="h-9 w-64 max-w-full rounded-md border bg-background px-3 text-sm"
+              value={newName}
+              onChange={(event) => setNewName(event.target.value)}
+            />
+            <Button size="sm" type="submit" variant="outline">
+              Add template
+            </Button>
+          </form>
           <div className="grid gap-4 lg:grid-cols-[250px_minmax(0,1fr)]">
             <Panel className="hidden self-start lg:block" title="Templates">
               {GROUPS.map((group) => (
@@ -407,6 +546,11 @@ export function EmailView() {
                       >
                         <Undo2 /> Discard changes
                       </Button>
+                      {(remote[current.id] || !seedTemplates.some((x) => x.id === current.id)) && (
+                        <Button size="sm" variant="ghost" onClick={remove}>
+                          {confirmDelete === current.id ? "Click again to delete" : "Delete"}
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </Panel>
@@ -513,25 +657,18 @@ export function EmailView() {
               tone="lavender"
               label="Open rate"
               value={pct(rate(total("opened"), total("delivered")))}
-              delta={1.8}
-              note="points"
             />
             <Kpi
               icon={MousePointerClick}
               tone="peach"
               label="Click-through rate"
               value={pct(rate(total("clicked"), total("delivered")))}
-              delta={0.6}
-              note="points"
             />
             <Kpi
               icon={RotateCcw}
               tone="peach"
               label="Bounce rate"
               value={pct(rate(total("bounced"), total("sent")), 2)}
-              delta={0.2}
-              invert
-              note="points"
             />
             <Kpi
               icon={MailX}
@@ -577,25 +714,24 @@ export function EmailView() {
           <DialogHeader>
             <DialogTitle>Send a test email</DialogTitle>
             <DialogDescription>
-              “{current.name}” would be sent with {first}'s sample details. This preview does not
-              send real email.
+              The saved version of “{current.name}” is sent to your own admin email, with sample details.
             </DialogDescription>
           </DialogHeader>
-          <Field label="Send to">
-            <Input type="email" value={testTo} onChange={(e) => setTestTo(e.target.value)} />
-          </Field>
+          
           <DialogFooter>
             <Button variant="outline" onClick={() => setTestOpen(false)}>
               Cancel
             </Button>
             <Button
-              disabled={!/^\S+@\S+\.\S+$/.test(testTo)}
-              onClick={() => {
-                log({ type: "Email", action: "Sent test email", resource: current.name });
-                toast.success("Test email simulated", {
-                  description: `Nothing was sent to ${testTo}.`,
-                });
-                setTestOpen(false);
+              disabled={!remote[current.id] || dirty}
+              onClick={async () => {
+                try {
+                  const { sentTo } = await testSendTemplate(remote[current.id] ?? "");
+                  toast.success("Test email sent", { description: sentTo });
+                  setTestOpen(false);
+                } catch (cause) {
+                  toast.error("Test email failed", { description: (cause as Error).message });
+                }
               }}
             >
               <Send /> Send test

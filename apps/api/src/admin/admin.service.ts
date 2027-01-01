@@ -21,6 +21,8 @@ const templateInput = z.object({
   subject: z.string().trim().min(1).max(200),
   html: z.string().min(1).max(300_000),
   js: z.string().max(100_000).default(""),
+  senderName: z.string().trim().max(80).regex(/^[^\r\n<>"]*$/, "Sender name has invalid characters").default(""),
+  senderEmail: z.union([z.literal(""), z.string().trim().email()]).default(""),
   isActive: z.boolean().default(true),
 });
 export type TemplateInput = z.infer<typeof templateInput>;

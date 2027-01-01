@@ -28,7 +28,20 @@ export const envSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
   /** Where recordings are served from (CDN/bucket base URL or a path the web app proxies). */
+  /** Apple sign-in. All four must be set. Needs an HTTPS domain; localhost is rejected by Apple. */
+  APPLE_CLIENT_ID: z.string().optional(),
+  APPLE_TEAM_ID: z.string().optional(),
+  APPLE_KEY_ID: z.string().optional(),
+  APPLE_PRIVATE_KEY: z.string().optional(),
   MEDIA_BASE_URL: z.string().default("/media"),
+  /** Outbound mail. Without SMTP_HOST nothing is sent; development logs the links instead. */
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  /** true for implicit TLS (port 465); false uses STARTTLS when the server offers it. */
+  SMTP_SECURE: bool.default(false),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
+  MAIL_FROM: z.string().default("linguisticPro <no-reply@localhost>"),
   SWAGGER_ENABLED: bool.default(true),
 });
 

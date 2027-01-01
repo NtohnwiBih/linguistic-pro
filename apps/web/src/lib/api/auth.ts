@@ -8,7 +8,7 @@ export interface LoadedSession {
   onboarded: boolean;
 }
 
-const toUser = (u: SessionPayload["user"]): LearnerUser => ({ name: u.name, email: u.email, role: u.role });
+const toUser = (u: SessionPayload["user"]): LearnerUser => ({ name: u.name, email: u.email, role: u.role, emailVerified: u.emailVerified });
 
 /** Signs in (or up), keeps the access token in memory, then loads the learner's profile. */
 async function startSession(payload: SessionPayload): Promise<LoadedSession> {

@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
+import { useExperience } from "@/components/experience-context";
 import {
   Bell,
   CalendarDays,
@@ -356,6 +357,7 @@ export function AdminShell({
   onSwitchTest: () => void;
 }) {
   const pathname = usePathname();
+  const { signOut } = useExperience();
   const router = useRouter();
   const { range, setRange, workspace } = useAdmin();
   return (
@@ -472,12 +474,10 @@ export function AdminShell({
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
-                      onSelect={() =>
-                        toast("You're still signed in", {
-                          description:
-                            "This preview has no real sign-in, so there is nothing to sign out of.",
-                        })
-                      }
+                      onSelect={() => {
+                        signOut();
+                        router.push("/sign-in");
+                      }}
                     >
                       <LogOut /> Sign out
                     </DropdownMenuItem>

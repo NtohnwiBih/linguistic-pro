@@ -1,4 +1,4 @@
-import { Controller, Get, Logger, Param, Query, Req, Res } from "@nestjs/common";
+import { Body, Controller, Get, Post, Logger, Param, Query, Req, Res } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
@@ -42,8 +42,20 @@ export class OAuthController {
       return res.redirect(this.webUrl("/sign-in?error=oauth_unavailable"));
     }
     const { url, cookie } = await this.oauth.begin(provider);
-    res.cookie(OAUTH_COOKIE, cookie, this.attemptCookie());
+    res.cookie(OAUTH_COOKIE, cookie, this.attemptCookie(provider));
     return res.redirect(url);
+  }
+
+  /** Apple answers with a cross-site form POST instead of a redirect. */
+  @Post(":provider/callback")
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  async postCallback(
+    @Param("provider") provider: string,
+    @Body() body: Record<string, unknown>,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    return this.callback(provider, body, req, res);
   }
 
   @Get(":provider/callback")
@@ -55,7 +67,7 @@ export class OAuthController {
     @Res() res: Response,
   ) {
     const attempt = (req.cookies as Record<string, unknown> | undefined)?.[OAUTH_COOKIE];
-    res.clearCookie(OAUTH_COOKIE, this.attemptCookie());
+    res.clearCookie(OAUTH_COOKIE, this.attemptCookie(provider));
 
     if (typeof query["error"] === "string") {
       // The person pressed "Cancel" at the provider, or the provider refused.
@@ -74,8 +86,10 @@ export class OAuthController {
       });
       return res.redirect(this.webUrl(`/oauth/callback?new=${isNew ? 1 : 0}`));
     } catch (error) {
-      this.log.warn(`OAuth ${provider} sign-in failed: ${(error as Error).message}`);
-      console.error("OAuth failure:", error); // temporary
+      // Network failures surface as "fetch failed" with the real reason in `cause`.
+      const cause = (error as { cause?: { code?: string; message?: string } }).cause;
+      const detail = cause ? ` (${cause.code ?? cause.message ?? "unknown cause"})` : "";
+      this.log.warn(`OAuth ${provider} sign-in failed: ${(error as Error).message || (error as Error).name}${detail}`);
       return res.redirect(this.webUrl("/sign-in?error=oauth_failed"));
     }
   }
@@ -89,11 +103,13 @@ export class OAuthController {
   }
 
   /** Lax, not Strict: the callback is a cross-site navigation coming back from the provider. */
-  private attemptCookie() {
+  private attemptCookie(provider: string) {
+    // A cross-site POST only carries SameSite=None cookies, which must also be Secure.
+    const posted = provider === "apple";
     return {
       httpOnly: true,
-      secure: this.isProduction(),
-      sameSite: "lax" as const,
+      secure: posted || this.isProduction(),
+      sameSite: posted ? ("none" as const) : ("lax" as const),
       path: OAUTH_COOKIE_PATH,
       maxAge: OAUTH_ATTEMPT_TTL_SECONDS * 1000,
     };

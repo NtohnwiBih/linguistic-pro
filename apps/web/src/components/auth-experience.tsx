@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Eye, EyeOff, Mail, ShieldCheck, CheckCircle2, ArrowLeft } from "lucide-react";
@@ -8,6 +8,7 @@ import { ExperienceShell, AnimatedLingi } from "@/components/experience-shell";
 import { useExperience } from "@/components/experience-context";
 import { forgotPassword, login, register, resendVerification, resetPassword } from "@/lib/api/auth";
 import { emailSchema, signInSchema, signUpSchema, resetSchema } from "@/lib/onboarding";
+import { homeFor } from "@/lib/home";
 import { VerifyEmail } from "@/components/verify-email";
 import { OAuthSimulation } from "@/components/oauth-simulation";
 
@@ -40,6 +41,12 @@ const copy = {
   ],
 } satisfies Record<AuthMode, string[]>;
 
+const OAUTH_ERRORS: Record<string, string> = {
+  oauth_unavailable: "That sign-in option isn’t set up yet.",
+  oauth_denied: "Sign-in was cancelled.",
+  oauth_failed: "We couldn’t sign you in. Please try again.",
+};
+
 const messageOf = (cause: unknown) =>
   cause instanceof Error ? cause.message : "Something went wrong. Please try again.";
 
@@ -56,6 +63,11 @@ export function AuthExperience({ mode }: { mode: AuthMode }) {
   const [sent, setSent] = useState(false);
   const [success, setSuccess] = useState(false);
   const [kicker, title, description] = copy[mode];
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("error");
+    if (code) setError(OAUTH_ERRORS[code] ?? "");
+  }, []);
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
@@ -70,6 +82,8 @@ export function AuthExperience({ mode }: { mode: AuthMode }) {
         experience.setName(session.user.name);
         experience.setEmail(session.user.email);
         experience.signIn();
+        experience.setCompleted(false);
+        experience.setRole(session.user.role ?? "");
         setPassword("");
         experience.setVerified(false);
         router.push("/verify-email");
@@ -87,6 +101,7 @@ export function AuthExperience({ mode }: { mode: AuthMode }) {
         experience.setName(session.user.name);
         experience.setEmail(session.user.email);
         experience.setCompleted(session.onboarded);
+        experience.setRole(session.user.role ?? "");
         experience.signIn();
         setPassword("");
         experience.setVerified(session.user.emailVerified === true);
@@ -94,7 +109,7 @@ export function AuthExperience({ mode }: { mode: AuthMode }) {
           // Best effort: the verify screen has its own resend button.
           await resendVerification(result.data.email).catch(() => {});
           router.push("/verify-email");
-        } else router.push(session.onboarded ? "/" : "/onboarding");
+        } else router.push(homeFor(session.user.role, session.onboarded));
       } catch (cause) {
         setError(messageOf(cause));
       }

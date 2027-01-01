@@ -52,6 +52,7 @@ export function stripScripts(html: string): string {
 
 /** Example values for the preview and the test send. */
 export const SAMPLE_VARS: Record<string, string> = {
+  first_name: "Alex", verification_link: "https://example.com/verify", reset_link: "https://example.com/reset", app_url: "https://example.com",
   name: "Ada Lovelace",
   email: "ada@example.com",
   link: "https://app.linguisticpro.example/reset-password?token=sample",
