@@ -1,6 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { toast } from "sonner";
+import { UserAvatar } from "@/components/user-avatar";
+import { removeAvatar, updateName, uploadAvatar } from "@/lib/api/account";
+import { fetchProfile, saveProfile } from "@/lib/api/learner";
+import type { LearnerProfile } from "@/types/learner";
+
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -54,7 +60,8 @@ function Preference({
   );
 }
 export function SettingsView() {
-  const [name, setName] = useState("Jamie Lee");
+  const account = useExperience();
+  const [name, setName] = useState(account.name);
   const [exam, setExam] = useState("IELTS Academic");
   const [band, setBand] = useState("7.5");
   const [pace, setPace] = useState("30 minutes");
@@ -65,6 +72,46 @@ export function SettingsView() {
   const router = useRouter();
   const months = monthsOf(profile.plan);
   const [applied, setApplied] = useState(false);
+  const [saved, setSaved] = useState<LearnerProfile | null>(null);
+
+  useEffect(() => setName(account.name), [account.name]);
+  useEffect(() => {
+    fetchProfile()
+      .then(({ profile: p }) => {
+        setSaved(p);
+        setExam(p.ieltsType === "general" ? "IELTS General Training" : "IELTS Academic");
+        if (p.targetBand) setBand(p.targetBand.toFixed(1));
+        if (p.minutesPerDay) setPace(`${p.minutesPerDay} minutes`);
+      })
+      .catch((cause: Error) => toast.error(cause.message));
+  }, []);
+
+  async function attempt(work: () => Promise<void>) {
+    try {
+      await work();
+    } catch (cause) {
+      toast.error((cause as Error).message);
+    }
+  }
+  const save = () =>
+    attempt(async () => {
+      if (!saved) throw new Error("Your profile hasn’t loaded yet.");
+      const me = await updateName(name.trim());
+      account.setName(me.name);
+      await saveProfile({
+        ...saved,
+        ieltsType: exam === "IELTS General Training" ? "general" : "academic",
+        targetBand: Number(band),
+        minutesPerDay: parseInt(pace, 10),
+      });
+      setApplied(true);
+    });
+  const photo = (file: File | null) =>
+    attempt(async () => {
+      if (file && file.size > 2 * 1024 * 1024) throw new Error("Choose an image under 2 MB.");
+      const me = await (file ? uploadAvatar(file) : removeAvatar());
+      account.setAvatarUrl(me.avatarUrl ?? "");
+    });
   const edit = (change: () => void) => {
     change();
     setApplied(false);
@@ -72,9 +119,27 @@ export function SettingsView() {
   return (
     <div className="settings-layout">
       <aside className="settings-profile">
-        <span className="settings-avatar">JL</span>
+        <UserAvatar className="settings-avatar" />
+        <label className="outline-button" style={{ cursor: "pointer" }}>
+          Upload photo
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="sr-only"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) void photo(file);
+            }}
+          />
+        </label>
+        {account.avatarUrl && (
+          <button className="auth-text-button" onClick={() => void photo(null)}>
+            Remove photo
+          </button>
+        )}
         <h2>{name || "Your profile"}</h2>
-        <p>Sample learner profile</p>
+        <p>{account.email}</p>
         <span className="change-pill">Your next chapter starts here</span>
         <div className="settings-profile-note">
           <Target size={20} />
@@ -100,7 +165,7 @@ export function SettingsView() {
             />
           </label>
           <div className="settings-account-note">
-            This is a sample profile, not a connected account.
+            Signed in as {account.email}
           </div>
           {signedIn && (
             <button
@@ -201,15 +266,15 @@ export function SettingsView() {
           </Link>
         </section>
         <div className="settings-actions">
-          <p>Preview only. Changes reset when you leave this view. No reminders are sent.</p>
-          <button className="primary-button" onClick={() => setApplied(true)}>
-            {applied ? "Preview updated" : "Apply to preview"}
+          <p>Your name and learning preferences are saved to your account. Reminders aren’t sent yet.</p>
+          <button className="primary-button" onClick={() => void save()}>
+            {applied ? "Saved" : "Save changes"}
             <Check size={16} />
           </button>
         </div>
         {applied && (
           <p className="settings-confirmation" role="status">
-            Your sample preferences are updated in this view only.
+            Your changes are saved.
           </p>
         )}
       </div>

@@ -7,6 +7,7 @@ export interface LearnerUser {
   email: string;
   /** Cached for UI only (showing the Admin link). The API enforces access on every request. */
   role?: string;
+  avatarUrl?: string | null | undefined;
   emailVerified?: boolean;
 }
 

@@ -1,4 +1,3 @@
-
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -56,13 +55,15 @@ async function errorFrom(response: Response): Promise<ApiError> {
 
 async function send(path: string, { method = "GET", body, auth = true }: Options) {
   const headers: Record<string, string> = {};
-  if (body !== undefined) headers["content-type"] = "application/json";
+  // For uploads the browser sets the multipart content type itself.
+  const isForm = body instanceof FormData;
+  if (body !== undefined && !isForm) headers["content-type"] = "application/json";
   if (auth && accessToken) headers["authorization"] = `Bearer ${accessToken}`;
   return fetch(url(path), {
     method,
     headers,
     credentials: "include",
-    ...(body !== undefined && { body: JSON.stringify(body) }),
+    ...(body !== undefined && { body: isForm ? body : JSON.stringify(body) }),
   });
 }
 
@@ -89,7 +90,7 @@ export interface SessionPayload {
     name: string;
     email: string;
     role: string;
-    emailVerified: boolean;
+    emailVerified: boolean; avatarUrl?: string | null;
   };
 }
 

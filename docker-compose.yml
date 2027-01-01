@@ -4,7 +4,7 @@ name: linguisticpro
 x-api-env: &api-env
   NODE_ENV: production
   DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-linguisticpro}?schema=public
-  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is not set. Run `make env`.}
+  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is not set. Copy .env.example to .env and set it.}
   CORS_ORIGINS: ${PUBLIC_APP_URL:-http://localhost:3000}
   APP_URL: ${PUBLIC_APP_URL:-http://localhost:3000}
   SWAGGER_ENABLED: "true"
@@ -12,14 +12,20 @@ x-api-env: &api-env
   APPLE_TEAM_ID: ${APPLE_TEAM_ID:-}
   APPLE_KEY_ID: ${APPLE_KEY_ID:-}
   APPLE_PRIVATE_KEY: ${APPLE_PRIVATE_KEY:-}
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
   SMTP_HOST: ${SMTP_HOST:-}
   SMTP_PORT: ${SMTP_PORT:-587}
   SMTP_SECURE: ${SMTP_SECURE:-false}
   SMTP_USER: ${SMTP_USER:-}
   SMTP_PASSWORD: ${SMTP_PASSWORD:-}
   MAIL_FROM: ${MAIL_FROM:-linguisticPro <no-reply@example.com>}
-  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
-  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+  MINIO_ENDPOINT: minio
+  MINIO_PORT: "9000"
+  MINIO_USE_SSL: "false"
+  MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+  MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+  MINIO_BUCKET: ${MINIO_BUCKET:-avatars}
 
 services:
   postgres:
@@ -53,7 +59,22 @@ services:
       timeout: 3s
       retries: 12
 
-  # One-shot: applies committed migrations, then seeds reference data (idempotent).
+  # S3-compatible storage for profile photos. MinIO no longer publishes its own images.
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    restart: unless-stopped
+    user: root
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
+    ports:
+      - "127.0.0.1:${MINIO_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - miniodata:/data
+
+  # One-shot: brings the schema up to date, then seeds reference data (idempotent).
   migrate:
     build:
       context: .
@@ -65,12 +86,14 @@ services:
       - sh
       - -c
       - |
-        if ! ls prisma/migrations/*/migration.sql >/dev/null 2>&1; then
-          echo "No migrations found in apps/api/prisma/migrations."
-          echo "Create the first one with:  make migration name=init"
-          exit 1
+        set -e
+        if ls prisma/migrations/*/migration.sql >/dev/null 2>&1; then
+          pnpm prisma:deploy
+        else
+          echo "No migrations found: syncing the schema (stops rather than lose data)."
+          pnpm exec prisma db push
         fi
-        pnpm prisma:deploy && pnpm prisma:seed
+        pnpm prisma:seed
     depends_on:
       postgres:
         condition: service_healthy
@@ -90,6 +113,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      minio:
+        condition: service_started
     healthcheck:
       test:
         - CMD
@@ -106,20 +131,16 @@ services:
       context: .
       dockerfile: apps/web/Dockerfile
       args:
-        NEXT_PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:3000}
-        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-/api/v1}
         API_INTERNAL_URL: http://api:4000
+        ASSET_ORIGIN: ${ASSET_ORIGIN:-}
     restart: unless-stopped
-    environment:
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
     depends_on:
       api:
         condition: service_healthy
 
-  # Development tooling (not started by `up`): `make migration name=...`, `make psql`.
+  # Development tooling (not started by `up`): `docker compose run --rm tools <command>`.
   tools:
     profiles: ["tools"]
     build:
@@ -138,3 +159,4 @@ services:
 volumes:
   pgdata:
   redisdata:
+  miniodata:

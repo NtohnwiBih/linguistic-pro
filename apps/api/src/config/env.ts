@@ -33,6 +33,13 @@ export const envSchema = z.object({
   APPLE_TEAM_ID: z.string().optional(),
   APPLE_KEY_ID: z.string().optional(),
   APPLE_PRIVATE_KEY: z.string().optional(),
+  /** S3-compatible storage for profile photos. */
+  MINIO_ENDPOINT: z.string().default("localhost"),
+  MINIO_PORT: z.coerce.number().int().positive().default(9000),
+  MINIO_USE_SSL: bool.default(false),
+  MINIO_ACCESS_KEY: z.string().default("minioadmin"),
+  MINIO_SECRET_KEY: z.string().default("minioadmin"),
+  MINIO_BUCKET: z.string().default("avatars"),
   MEDIA_BASE_URL: z.string().default("/media"),
   /** Outbound mail. Without SMTP_HOST nothing is sent; development logs the links instead. */
   SMTP_HOST: z.string().optional(),

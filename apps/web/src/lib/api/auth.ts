@@ -8,7 +8,7 @@ export interface LoadedSession {
   onboarded: boolean;
 }
 
-const toUser = (u: SessionPayload["user"]): LearnerUser => ({ name: u.name, email: u.email, role: u.role, emailVerified: u.emailVerified });
+const toUser = (u: SessionPayload["user"]): LearnerUser => ({ name: u.name, email: u.email, role: u.role, emailVerified: u.emailVerified, avatarUrl: u.avatarUrl });
 
 /** Signs in (or up), keeps the access token in memory, then loads the learner's profile. */
 async function startSession(payload: SessionPayload): Promise<LoadedSession> {
@@ -65,7 +65,6 @@ export const forgotPassword = (email: string) =>
 
 export const resetPassword = (token: string, password: string) =>
   api<void>("/auth/reset-password", { method: "POST", body: { token, password }, auth: false });
-
 
 export const verifyEmail = (token: string) =>
   api<void>("/auth/verify-email", { method: "POST", body: { token }, auth: false });

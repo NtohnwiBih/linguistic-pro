@@ -43,6 +43,8 @@ type Experience = {
   /** True once the API has been asked who is signed in. */
   checked: boolean;
   role: string;
+  avatarUrl: string;
+  setAvatarUrl: (value: string) => void;
   setRole: (value: string) => void;
   setProfile: (value: LearningProfile) => void;
   /** Credits left; they pay for tests and marking. */
@@ -64,6 +66,7 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
   const [restored, setRestored] = useState(false);
   const [checked, setChecked] = useState(false);
   const [role, setRole] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState("");
   // The saved session is read after the first render so server and browser agree.
   useEffect(() => {
     const session = readSession();
@@ -85,6 +88,7 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
         setVerified(live.user.emailVerified === true);
         setCompleted(live.onboarded);
         setRole(live.user.role ?? "");
+        setAvatarUrl(live.user.avatarUrl ?? "");
       })
       // Offline: trust the cached session.
       .catch(() => setVerified(true))
@@ -98,6 +102,7 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
     void logout().catch(() => {});
     setCompleted(false);
     setRole("");
+    setAvatarUrl("");
     setName("");
     setEmail("");
     setSignedIn(false);
@@ -131,6 +136,8 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
         checked,
         role,
         setRole,
+        avatarUrl,
+        setAvatarUrl,
         setProfile,
         credits,
         usage,

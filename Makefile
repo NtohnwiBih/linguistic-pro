@@ -9,8 +9,8 @@ help: ## Show this help
 install: ## Install dependencies
 	pnpm install
 
-infra: ## Start postgres and redis, wait until healthy
-	$(COMPOSE) up -d --wait postgres redis
+infra: ## Start postgres, redis and minio
+	$(COMPOSE) up -d --wait postgres redis minio
 
 dev: infra ## Start infrastructure, migrate, seed, then run web and api
 	$(COMPOSE) stop web api
@@ -25,7 +25,7 @@ dev-web: ## Run only the web app
 dev-api: ## Run only the api
 	pnpm --filter @linguisticpro/api dev
 
-up: ## Start postgres, redis, minio, mailpit
+up: ## Start the whole stack
 	$(COMPOSE) up -d
 
 down: ## Stop infrastructure

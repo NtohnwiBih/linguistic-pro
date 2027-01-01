@@ -6,13 +6,12 @@ RUN corepack enable
 WORKDIR /repo
 
 FROM base AS build
-ARG NEXT_PUBLIC_APP_URL
-ARG NEXT_PUBLIC_API_URL
-# Where the Next.js server reaches the API (rewrites are fixed at build time).
+# Where the Next.js server reaches the API, and where remote assets live.
+# Both feed rewrites, which are fixed at build time.
 ARG API_INTERNAL_URL=http://api:4000
-ENV NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL \
-    NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
-    API_INTERNAL_URL=$API_INTERNAL_URL \
+ARG ASSET_ORIGIN=
+ENV API_INTERNAL_URL=$API_INTERNAL_URL \
+    ASSET_ORIGIN=$ASSET_ORIGIN \
     NEXT_TELEMETRY_DISABLED=1
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY apps/web/package.json apps/web/package.json

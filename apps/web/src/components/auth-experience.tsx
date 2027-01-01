@@ -84,6 +84,7 @@ export function AuthExperience({ mode }: { mode: AuthMode }) {
         experience.signIn();
         experience.setCompleted(false);
         experience.setRole(session.user.role ?? "");
+        experience.setAvatarUrl(session.user.avatarUrl ?? "");
         setPassword("");
         experience.setVerified(false);
         router.push("/verify-email");
@@ -102,6 +103,7 @@ export function AuthExperience({ mode }: { mode: AuthMode }) {
         experience.setEmail(session.user.email);
         experience.setCompleted(session.onboarded);
         experience.setRole(session.user.role ?? "");
+        experience.setAvatarUrl(session.user.avatarUrl ?? "");
         experience.signIn();
         setPassword("");
         experience.setVerified(session.user.emailVerified === true);

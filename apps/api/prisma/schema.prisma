@@ -194,6 +194,7 @@ model User {
   /// Null for accounts that only use an external identity provider.
   passwordHash    String?
   name            String
+  avatarKey       String?
   role            UserRole   @default(LEARNER)
   status          UserStatus @default(ACTIVE)
   locale          String     @default("en")

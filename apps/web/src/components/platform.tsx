@@ -40,6 +40,7 @@ import { MockReminder, TestsHub } from "@/components/tests/hub";
 import { findTest } from "@/lib/tests/ielts";
 import { LingiGuide, LingiInbox, LingiWelcome, LingiPortrait } from "@/components/lingi";
 import { useExperience } from "@/components/experience-context";
+import { UserAvatar } from "@/components/user-avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 type View = "overview" | "practice" | "insights" | "plan" | "settings" | "subscription";
@@ -160,13 +161,23 @@ export function Platform({ view }: { view: View }) {
             onClick={() => open("Your learning profile")}
             aria-label="Your learning profile"
           >
-            <span className="avatar">JL</span>
-            <span className="profile-name">{experience.name || "Jamie Lee"}</span>
+            <UserAvatar className="avatar" />
+            <span className="profile-name">{experience.name}</span>
             <ChevronDown size={14} />
           </button>
         </div>
       </header>
       <main className="main-content">
+        {experience.completed && (
+          <div className="journey-banner">
+            <Sparkles size={18} />
+            <span>
+              Your demo plan: {experience.profile.test} · Target {experience.profile.target} ·{" "}
+              {experience.profile.days} days a week
+            </span>
+            <Link href="/onboarding">Review preferences</Link>
+          </div>
+        )}
         <div className="page-heading">
           <div>
             <div className="eyebrow">
@@ -195,7 +206,7 @@ export function Platform({ view }: { view: View }) {
             </h1>
             <p>
               {view === "overview"
-                ? "Welcome back, Jamie. Let’s turn your ambition into your next breakthrough."
+                ? `Welcome back, ${experience.name.split(" ")[0]}. Let’s turn your ambition into your next breakthrough.`
                 : view === "practice"
                   ? "A focused session today is a more confident you tomorrow."
                   : view === "insights"
@@ -239,7 +250,7 @@ export function Platform({ view }: { view: View }) {
                     Let’s practice <ArrowUpRight size={18} />
                   </Link>
                   <div className="hero-note">
-                    <span className="tiny-avatar">JL</span>
+                    <UserAvatar className="tiny-avatar" />
                     <span>Keep showing up. You’re doing great.</span>
                   </div>
                 </div>
@@ -801,8 +812,8 @@ export function Platform({ view }: { view: View }) {
             </>
           ) : modal === "Your learning profile" ? (
             <div className="profile-details">
-              <span className="avatar">JL</span>
-              <h3>Jamie Lee</h3>
+              <UserAvatar className="avatar" />
+              <h3>{experience.name}</h3>
               <p>IELTS Academic · Target band 7.5</p>
               <span>Current estimated band: 6.5</span>
               <small>Sample learner profile</small>
