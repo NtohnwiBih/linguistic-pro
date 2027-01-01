@@ -76,31 +76,15 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
+/** Only what is actually recorded: sessions and score trends aren't tracked for this screen yet. */
 function buildHistory(user: AdminUser) {
-  const r = makeRng(Number(user.id.slice(1)));
-  const events: Event[] = [];
+  const events: Event[] = [
+    { id: "last", ts: user.lastLogin, text: "Last signed in" },
+    { id: "joined", ts: user.registeredAt, text: "Created an account" },
+  ];
   const sessions: Session[] = [];
-  let ts = user.lastLogin;
-  for (let i = 0; i < 24; i++) {
-    sessions.push({
-      id: `s${i}`,
-      ts,
-      minutes: Math.round(6 + r() * 48),
-      device: i % 5 === 4 ? pick(["Mobile", "Desktop", "Tablet"], r()) : user.device,
-      browser: pick(["Chrome", "Safari", "Edge", "Firefox", "Samsung Internet"], r()),
-      city: user.country,
-    });
-    events.push({ id: `e${i}a`, ts: ts + 9 * 60_000, text: pick(ACTIONS, r()) });
-    if (r() < 0.6) events.push({ id: `e${i}b`, ts: ts + 21 * 60_000, text: pick(ACTIONS, r()) });
-    ts -= Math.round((0.4 + r() * 2.6) * DAY);
-    if (ts < user.registeredAt) break;
-  }
-  events.push({ id: "joined", ts: user.registeredAt, text: "Created an account" });
-  const trend = Array.from({ length: 8 }, (_, i) => ({
-    label: fmtShort(NOW - (7 - i) * 14 * DAY),
-    band: Math.round((user.current - (7 - i) * 0.09 - r() * 0.1) * 10) / 10,
-  }));
-  return { events: events.sort((a, b) => b.ts - a.ts), sessions, trend };
+  const trend: { label: string; band: number }[] = [];
+  return { events, sessions, trend };
 }
 
 export function UserDetailView({ userId }: { userId: string }) {

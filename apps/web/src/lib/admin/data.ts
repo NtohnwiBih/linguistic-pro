@@ -12,7 +12,8 @@ export const RANGES: { value: Range; label: string; short: string; days: number 
 export const rangeInfo = (range: Range) => RANGES.find((r) => r.value === range) ?? RANGES[1]!;
 
 export const DAY = 86_400_000;
-export const NOW = Date.UTC(2026, 11, 28, 12, 0, 0);
+/** "Now" to the minute, so real dates read correctly. */
+export const NOW = Math.floor(Date.now() / 60_000) * 60_000;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const two = (n: number) => String(n).padStart(2, "0");
 

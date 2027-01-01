@@ -10,6 +10,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react";
+import { useAccounts } from "./use-accounts";
 import {
   NOW,
   me,
@@ -76,11 +77,12 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [languages, setLanguages] = useState(seedLanguages);
   const [range, setRange] = useState<Range>("30d");
-  const [users, setUsers] = useState(seedUsers);
+  const { users, members: accounts, setUserStatus, giveRole } = useAccounts();
   const [notices, setNotices] = useState(seedNotices);
   const [audit, setAudit] = useState(seedAudit);
   const [roles, setRoles] = useState(seedRoles);
-  const [members, setMembers] = useState(seedMembers);
+  const [, setMembers] = useState(seedMembers);
+  const members = accounts;
   const [changes, setChanges] = useState(seedChanges);
 
   const log = useCallback((entry: LogInput) => {
@@ -116,45 +118,9 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     },
     [log],
   );
-  const setUserStatus = useCallback(
-    (id: string, status: AccountStatus) => {
-      const user = users.find((u) => u.id === id);
-      if (!user || user.status === status) return;
-      setUsers((list) => list.map((u) => (u.id === id ? { ...u, status } : u)));
-      log({
-        type: "User",
-        action:
-          status === "Active"
-            ? "Reactivated account"
-            : status === "Suspended"
-              ? "Suspended account"
-              : "Deactivated account",
-        resource: `Learner · ${user.name}`,
-        before: user.status,
-        after: status,
-      });
-    },
-    [users, log],
-  );
   const note = useCallback((text: string) => {
     setChanges((list) => [{ id: `n${list.length}`, ts: NOW, actor: me.name, text }, ...list]);
   }, []);
-  const giveRole = useCallback(
-    (person: { name: string; email: string }, role: string | null) => {
-      const before = roleOf(members, person.email);
-      if (before === role) return;
-      setMembers((list) => assignRole(list, person, role));
-      note(role ? `Assigned ${person.name} to ${role}` : `Removed ${person.name} from ${before}`);
-      log({
-        type: "Role",
-        action: role ? "Assigned role" : "Removed role",
-        resource: person.name,
-        before: before ?? "No role",
-        after: role ?? "No role",
-      });
-    },
-    [members, note, log],
-  );
   const setNoticeRead = useCallback((id: string, read: boolean) => {
     setNotices((list) => list.map((n) => (n.id === id ? { ...n, read } : n)));
   }, []);

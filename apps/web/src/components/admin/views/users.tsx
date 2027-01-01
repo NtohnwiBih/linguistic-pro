@@ -14,7 +14,6 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -93,7 +92,7 @@ export function UsersView() {
           (verified === "Any verification" || (verified === "Verified") === u.verified) &&
           (activity === "Any activity" || activityOf(u) === activity) &&
           (status === "Any status" || u.status === status) &&
-          NOW - u.registeredAt <= REGISTERED[registered] * DAY,
+          Date.now() - u.registeredAt <= REGISTERED[registered] * DAY,
       ),
     [users, country, plan, verified, activity, status, registered],
   );
@@ -343,9 +342,6 @@ export function UsersView() {
         onConfirm={() => {
           if (!pending) return;
           setUserStatus(pending.user.id, pending.status);
-          toast.success(`${pending.user.name} is now ${pending.status.toLowerCase()}`, {
-            description: "Saved in this preview only.",
-          });
           setPending(null);
         }}
       />

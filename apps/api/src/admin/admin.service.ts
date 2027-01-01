@@ -160,7 +160,8 @@ export class AdminService {
         select: {
           id: true, name: true, email: true, role: true, status: true, emailVerifiedAt: true, lastLoginAt: true, createdAt: true,
           _count: { select: { sessions: true } },
-          profile: { select: { targetScore: true, examVariant: { select: { code: true } } } },
+          profile: { select: { targetScore: true, currentLevel: true, country: true, examVariant: { select: { code: true } } } },
+          subscriptions: { orderBy: { createdAt: "desc" }, take: 1, select: { status: true, plan: { select: { name: true } } } },
         },
       }),
     ]);
@@ -170,6 +171,8 @@ export class AdminService {
         id: u.id, name: u.name, email: u.email, role: u.role, status: u.status,
         verified: u.emailVerifiedAt !== null, lastLoginAt: u.lastLoginAt, createdAt: u.createdAt,
         sessions: u._count.sessions, targetBand: num(u.profile?.targetScore), variant: u.profile?.examVariant?.code ?? null,
+        country: u.profile?.country ?? null, level: num(u.profile?.currentLevel),
+        plan: u.subscriptions[0]?.status === "ACTIVE" ? u.subscriptions[0].plan.name : null,
       })),
     };
   }
